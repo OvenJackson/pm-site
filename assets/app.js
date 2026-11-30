@@ -1011,7 +1011,7 @@
       var lateDone = !!(p.actual && p.plan && p.actual > p.plan);
       if (p.status === '延期' || lateDone) {
         var dn = delayRecordsOf(p).length;
-        return { key: 'delay', cls: 'delay', text: dn ? dn + '次延期已完成' : '延期已完成' };
+        return { key: 'delay', cls: 'delay', text: dn > 1 ? dn + '次延期' : '延期' };
       }
       return { key: 'active', cls: 'active', text: '正常' };
     }
@@ -1040,7 +1040,7 @@
       var late = !!(p.actual && p.plan && p.actual > p.plan);
       if (p.status === '延期' || late) {
         var n = delayRecordsOf(p).length;
-        return chip('delay', n ? n + '次延期已完成' : '延期已完成');
+        return chip('delay', n > 1 ? n + '次延期' : '延期');
       }
       return chip('done');
     }
@@ -1121,7 +1121,7 @@
     var n = delayRecordsOf(p).length;
     var lateDone = !!(p.done === '已完成' && p.actual && p.plan && p.actual > p.plan);
     if (!n || (p.done === '已完成' && !lateDone)) return '';
-    var label = lateDone ? n + '次延期已完成' : (n === 1 ? '延期' : n + '次延期');
+    var label = n === 1 ? '延期' : n + '次延期';
     var light = Math.max(36, 86 - (n - 1) * 12);
     var fg = light < 68 ? '#fff' : '#9E1B22';
     var border = 'hsl(357 62% ' + Math.max(28, light - 10) + '%)';
