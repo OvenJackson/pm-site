@@ -966,7 +966,8 @@
     var p = D.pool.filter(function (x) { return x.name === name; })[0];
     var k = D.keyProjects.filter(function (x) { return x.name === name; })[0];
     var changed = false;
-    var actual = active.map(function (t) { return t.actual; }).filter(Boolean).sort().slice(-1)[0] || TODAY;
+    var lastActive = active[active.length - 1];
+    var actual = (lastActive && lastActive.actual) || active.map(function (t) { return t.actual; }).filter(Boolean).sort().slice(-1)[0] || TODAY;
     if (allDone) {
       if (p && p.done !== '已完成' && p.status !== '取消') {
         p.done = '已完成'; p.actual = p.actual || actual;
@@ -1006,7 +1007,14 @@
   }
   function displayStatus(p) {
     var s = poolState(p);
-    if (s === 'done') return p.status === '延期' ? { key: 'delay', cls: 'delay', text: '延期' } : { key: 'active', cls: 'active', text: '正常' };
+    if (s === 'done') {
+      var lateDone = !!(p.actual && p.plan && p.actual > p.plan);
+      if (p.status === '延期' || lateDone) {
+        var dn = delayRecordsOf(p).length;
+        return { key: 'delay', cls: 'delay', text: dn ? dn + '次延期已完成' : '延期已完成' };
+      }
+      return { key: 'active', cls: 'active', text: '正常' };
+    }
     if (s === 'delay') {
       var d = leftDays(p);
       if (p.status === '延期风险') return { key: 'risk', cls: 'risk', text: '延期风险' };
@@ -1028,7 +1036,14 @@
       if (p.status === '延期风险' || (d != null && d >= 0 && d <= 7)) return chip('risk', '延期风险');
       return chip('delay', '延期');
     }
-    if (s === 'done' && p.status === '延期') return chip('done', '延期完成');
+    if (s === 'done') {
+      var late = !!(p.actual && p.plan && p.actual > p.plan);
+      if (p.status === '延期' || late) {
+        var n = delayRecordsOf(p).length;
+        return chip('delay', n ? n + '次延期已完成' : '延期已完成');
+      }
+      return chip('done');
+    }
     return chip(s);
   }
   function keyRiskInfo(k) {
@@ -1104,8 +1119,9 @@
   }
   function delayStatusChip(p) {
     var n = delayRecordsOf(p).length;
-    if (!n || p.done === '已完成') return '';
-    var label = n === 1 ? '延期' : n + '次延期';
+    var lateDone = !!(p.done === '已完成' && p.actual && p.plan && p.actual > p.plan);
+    if (!n || (p.done === '已完成' && !lateDone)) return '';
+    var label = lateDone ? n + '次延期已完成' : (n === 1 ? '延期' : n + '次延期');
     var light = Math.max(36, 86 - (n - 1) * 12);
     var fg = light < 68 ? '#fff' : '#9E1B22';
     var border = 'hsl(357 62% ' + Math.max(28, light - 10) + '%)';
