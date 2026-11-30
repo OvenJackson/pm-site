@@ -1006,6 +1006,8 @@
     return 'active';
   }
   function displayStatus(p) {
+    var dn = delayRecordsOf(p).length;
+    if (dn > 0 && p.status !== '取消') return { key: 'delay', cls: 'delay', text: dn > 1 ? dn + '次延期' : '延期' };
     var s = poolState(p);
     if (s === 'done') {
       var lateDone = !!(p.actual && p.plan && p.actual > p.plan);
@@ -1119,8 +1121,7 @@
   }
   function delayStatusChip(p) {
     var n = delayRecordsOf(p).length;
-    var lateDone = !!(p.done === '已完成' && p.actual && p.plan && p.actual > p.plan);
-    if (!n || (p.done === '已完成' && !lateDone)) return '';
+    if (!n || p.status === '取消') return '';
     var label = n === 1 ? '延期' : n + '次延期';
     var light = Math.max(36, 86 - (n - 1) * 12);
     var fg = light < 68 ? '#fff' : '#9E1B22';
@@ -1594,6 +1595,7 @@
   /* ---------------- 页面：年度 MAP ---------------- */
   function mapKeyState(k) {
     if (k.status === '取消') return 'cancel';
+    if (delayRecordsOf(k).length > 0) return 'delay';
     if (k.done === '已完成') return 'done';
     var info = keyRiskInfo(k);
     if (info && info.kind === 'delay') return 'delay';
