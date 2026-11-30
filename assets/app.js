@@ -445,7 +445,7 @@
 
   /* ---------------- 可编辑数据（新增/编辑/删除/回收站/排期） ---------------- */
   var APP_KEY = 'pm_app_v1';
-  var APP = { poolAdded: [], poolPatches: {}, keyPatches: {}, recycle: [], purged: [], purgedNames: [], unkeyed: [], wbsOverride: {}, mapPlan: {}, wbsNotDo: {}, wbsHidden: {}, wbsDeleted: [], outsourceMoves: {}, outsourceAdded: [], outsourcePatches: {}, outsourceDeleted: [], outOrder: {}, colorAdded: [], colorPatches: {}, colorDeleted: [], delayRecords: {} };
+  var APP = { poolAdded: [], poolPatches: {}, keyPatches: {}, recycle: [], purged: [], purgedNames: [], unkeyed: [], wbsOverride: {}, mapPlan: {}, wbsNotDo: {}, wbsHidden: {}, wbsDeleted: [], outsourceMoves: {}, outsourceAdded: [], outsourcePatches: {}, outsourceDeleted: [], outOrder: {}, colorAdded: [], colorPatches: {}, colorDeleted: [], delayRecords: {}, wbsAutoDone: {} };
   try {
     var _app = JSON.parse(localStorage.getItem(APP_KEY) || '{}') || {};
     Object.keys(APP).forEach(function (k) { if (_app[k] != null) APP[k] = _app[k]; });
@@ -559,6 +559,7 @@
     (APP.wbsDeleted || []).forEach(function (name) {
       D.wbs = D.wbs.filter(function (w) { return w.name !== name; });
     });
+    D.wbs.forEach(function (w) { syncWbsProjectCompletion(w.name, false); });
   }
 
   function poolToKey(p) {
@@ -948,6 +949,49 @@
     return { total: active.length, done: done, late: late, pct: pct(done, active.length), next: next, tasks: tasks };
   }
 
+  function syncWbsCompletionForTask(taskKey, persist) {
+    var w = D.wbs.filter(function (x) { return flattenWbs(x).some(function (t) { return t.taskKey === taskKey; }); })[0];
+    if (w) syncWbsProjectCompletion(w.name, persist);
+  }
+  function syncWbsProjectCompletion(name, persist) {
+    var w = findWbs(name);
+    if (!w) return false;
+    var active = flattenWbs(w).map(taskEff).filter(function (t) { return !t.notDo; });
+    if (!active.length) return false;
+    var allDone = active.every(function (t) { return t.done === '已完成'; });
+    if (!APP.wbsAutoDone) APP.wbsAutoDone = {};
+    var auto = APP.wbsAutoDone[name];
+    if (auto === true) auto = { pool: true, key: true };
+    if (!auto || typeof auto !== 'object') auto = {};
+    var p = D.pool.filter(function (x) { return x.name === name; })[0];
+    var k = D.keyProjects.filter(function (x) { return x.name === name; })[0];
+    var changed = false;
+    var actual = active.map(function (t) { return t.actual; }).filter(Boolean).sort().slice(-1)[0] || TODAY;
+    if (allDone) {
+      if (p && p.done !== '已完成' && p.status !== '取消') {
+        p.done = '已完成'; p.actual = p.actual || actual;
+        APP.poolPatches[p.id] = cloneObj(p); auto.pool = true; changed = true;
+      }
+      if (k && k.done !== '已完成' && k.status !== '取消') {
+        k.done = '已完成'; k.actual = k.actual || actual;
+        APP.keyPatches[k.id] = cloneObj(k); auto.key = true; changed = true;
+      }
+      if (changed) APP.wbsAutoDone[name] = auto;
+    } else if (auto.pool || auto.key) {
+      if (auto.pool && p) {
+        p.done = '未完成'; p.actual = null;
+        APP.poolPatches[p.id] = cloneObj(p); changed = true;
+      }
+      if (auto.key && k) {
+        k.done = '未完成'; k.actual = null;
+        APP.keyPatches[k.id] = cloneObj(k); changed = true;
+      }
+      delete APP.wbsAutoDone[name];
+    }
+    if (changed && persist) appSave();
+    return changed;
+  }
+
   function poolState(p) {
     if (p.done === '已完成') return p.status === '取消' ? 'cancel' : 'done';
     if (p.status === '取消') return 'cancel';
@@ -1245,7 +1289,7 @@
       bars += '<text x="' + (x + step / 2) + '" y="' + (H - 8) + '" font-size="9.5" text-anchor="middle" fill="#4B4A47">' + d.label.slice(2) + '</text>';
     });
     var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="重点项目月度完成情况">' + bars +
-      '<polyline points="' + pts + '" fill="none" stroke="#CA5010" stroke-width="1.8"></polyline>' + dots +
+      '<polyline points="' + pts + '" fill="none" stroke="#FF5858" stroke-width="1.8"></polyline>' + dots +
       '<text x="' + (L - 4) + '" y="' + (T + 4) + '" font-size="9.5" text-anchor="end" fill="#4B4A47">' + maxC + '</text>' +
       '<text x="' + (L - 4) + '" y="' + (T + ch) + '" font-size="9.5" text-anchor="end" fill="#4B4A47">0</text></svg>';
 
@@ -4022,6 +4066,7 @@ function poolAddRowHtml() {
           var nowDone = this.classList.contains('on') ? '未完成' : '已完成';
           var patch = { done: nowDone, actual: nowDone === '已完成' ? TODAY : null };
           setOV('wbs', key, patch);
+          syncWbsCompletionForTask(key, true);
           toast(nowDone === '已完成' ? '已标记完成（本地）' : '已恢复为未完成（本地）');
           var y = window.scrollY; render(); window.scrollTo(0, y);
         });
@@ -4038,8 +4083,11 @@ function poolAddRowHtml() {
               ph.tasks.forEach(function (x) { if (x.taskKey === key) cur = taskEff(x); });
             });
           });
-          if (cur && !!cur.notDo !== want) toggleNotDo(key);
-          else { var y = window.scrollY; render(); window.scrollTo(0, y); }
+          if (cur && !!cur.notDo !== want) {
+            toggleNotDo(key);
+            syncWbsCompletionForTask(key, true);
+            var y = window.scrollY; render(); window.scrollTo(0, y);
+          } else { var y = window.scrollY; render(); window.scrollTo(0, y); }
         });
       });
       $$('[data-wbsactual]').forEach(function (inp) {
@@ -4050,6 +4098,7 @@ function poolAddRowHtml() {
           if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) { toast('请输入 YYYY-MM-DD 格式的日期'); this.value = this.defaultValue; return; }
           setOV('wbs', key, { actual: v || null });
           if (v) setOV('wbs', key, { done: '已完成' });
+          syncWbsCompletionForTask(key, true);
           toast(v ? '实际完成日期已更新' : '已清除实际完成日期');
           var y2 = window.scrollY; render(); window.scrollTo(0, y2);
         });
