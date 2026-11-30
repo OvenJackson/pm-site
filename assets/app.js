@@ -2604,8 +2604,9 @@ function outOrderedBalls(arr, prog) {
       var wm = wbsProjectMeta(w.name);
       sortedPhases(w).forEach(function (ph) {
         ph.tasks.map(taskEff).forEach(function (t) {
-          if (!t.start || !t.end) return;
-          if (t.end < start || t.start > end) return;
+          var due = t.end || t.start;
+          if (!due) return;
+          if (due < start || due > end) return;
           rows.push({ w: w, ph: ph, t: t, wm: wm });
         });
       });
