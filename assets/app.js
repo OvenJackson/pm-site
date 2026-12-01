@@ -1011,7 +1011,7 @@
     var s = poolState(p);
     if (s === 'done') {
       var lateDone = !!(p.actual && p.plan && p.actual > p.plan);
-      if (p.status === '延期' || lateDone) {
+      if (lateDone) {
         var dn = delayRecordsOf(p).length;
         return { key: 'delay', cls: 'delay', text: dn > 1 ? dn + '次延期' : '延期' };
       }
@@ -1040,7 +1040,7 @@
     }
     if (s === 'done') {
       var late = !!(p.actual && p.plan && p.actual > p.plan);
-      if (p.status === '延期' || late) {
+      if (late) {
         var n = delayRecordsOf(p).length;
         return chip('delay', n > 1 ? n + '次延期' : '延期');
       }
