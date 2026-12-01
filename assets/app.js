@@ -3462,7 +3462,7 @@ function poolAddRowHtml() {
     var pinfo = projectWbsInfo(p.name);
     var h = '<h3>' + delayName(p.name, p) + '</h3><div class="drawer-tags">' + displayStatusChip(p) + typeTag(p.type) + (p.priority ? tag(p.priority, p.priority === 'P0' ? 'rust' : 'amber') : '') + (p.must === '✅' ? tag('必做项', 'teal') : '') + '</div>';
     if (p.note) h += '<div class="drawer-section"><div class="ds-title">备注 / 风险说明</div><div class="note-box">' + esc(p.note) + '</div></div>';
-    h += '<div class="drawer-section"><div class="ds-title">项目信息</div><dl class="kv">';
+    h += '<div class="drawer-section"><div class="ds-title">项目信息</div><div class="drawer-edit-hint">日期字段可直接编辑，保存后同步至项目池与重点项目</div><dl class="kv">';
     h += '<dt>负责人</dt><dd>' + personTag(p.owner) + '</dd>';
     h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.firstStart || p.started || '') + '" data-pooledit="start" data-id="' + p.id + '"></dd>';
     h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.kickActual || p.founded || '') + '" data-pooledit="kick" data-id="' + p.id + '"></dd>';
@@ -3530,7 +3530,7 @@ function poolAddRowHtml() {
     var kinfo = projectWbsInfo(k.name);
     var h = '<h3>' + delayName(k.name, k) + '</h3><div class="drawer-tags">' + displayStatusChip(k) + typeTag(k.type) + (k.priority ? tag(k.priority, k.priority === 'P0' ? 'rust' : 'amber') : '') + (w ? tag('WBS 已拆解', 'teal') : '') + '</div>';
     if (k.note) h += '<div class="drawer-section"><div class="ds-title">备注 / 跟踪说明</div><div class="note-box">' + esc(k.note) + '</div></div>';
-    h += '<div class="drawer-section"><div class="ds-title">项目信息</div><dl class="kv">';
+    h += '<div class="drawer-section"><div class="ds-title">项目信息</div><div class="drawer-edit-hint">日期字段可直接编辑，保存后同步至项目池与重点项目</div><dl class="kv">';
     h += '<dt>负责人</dt><dd>' + personTag(k.owner) + '</dd>';
     h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.firstStart || k.started || '') + '" data-keyedit="start" data-id="' + k.id + '"></dd>';
     h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.kickActual || k.founded || '') + '" data-keyedit="kick" data-id="' + k.id + '"></dd>';
