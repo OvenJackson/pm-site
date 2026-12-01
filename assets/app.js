@@ -1595,13 +1595,13 @@
   /* ---------------- 页面：年度 MAP ---------------- */
   function mapKeyState(k) {
     if (k.status === '取消') return 'cancel';
-    if (delayRecordsOf(k).length > 0) return 'delay';
+    if (k.status === '暂停') return 'paused';
     if (k.done === '已完成') return 'done';
+    if (delayRecordsOf(k).length > 0) return 'delay';
     var info = keyRiskInfo(k);
     if (info && info.kind === 'delay') return 'delay';
     if (info && info.kind === 'window') return 'risk';
     if (k.status === '未开展') return 'planned';
-    if (k.status === '暂停') return 'paused';
     return 'active';
   }
 
@@ -3532,14 +3532,67 @@ function poolAddRowHtml() {
     if (k.note) h += '<div class="drawer-section"><div class="ds-title">备注 / 跟踪说明</div><div class="note-box">' + esc(k.note) + '</div></div>';
     h += '<div class="drawer-section"><div class="ds-title">项目信息</div><dl class="kv">';
     h += '<dt>负责人</dt><dd>' + personTag(k.owner) + '</dd>';
-    h += '<dt>启动时间</dt><dd>' + fmt(kinfo.firstStart) + '</dd>';
-    h += '<dt>立项时间</dt><dd>' + fmt(kinfo.kickActual) + '</dd>';
-    h += '<dt>计划完成时间</dt><dd>' + fmt(k.plan) + (k.plan && k.done !== '已完成' ? ' <span class="faint">（' + (leftDays(k) < 0 ? '延期 ' + Math.abs(leftDays(k)) + ' 天' : '剩 ' + leftDays(k) + ' 天') + '）</span>' : '') + delayPlanLines(k) + '</dd>';
-    h += '<dt>实际完成时间</dt><dd>' + fmt(k.actual) + '</dd>';
+    h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.firstStart || k.started || '') + '" data-keyedit="start" data-id="' + k.id + '"></dd>';
+    h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.kickActual || k.founded || '') + '" data-keyedit="kick" data-id="' + k.id + '"></dd>';
+    h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.plan || '') + '" data-keyedit="plan" data-id="' + k.id + '">' + (k.plan && k.done !== '已完成' ? ' <span class="faint">（' + (leftDays(k) < 0 ? '延期 ' + Math.abs(leftDays(k)) + ' 天' : '剩 ' + leftDays(k) + ' 天') + '）</span>' : '') + delayPlanLines(k) + '</dd>';
+    h += '<dt>实际完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.actual || '') + '" data-keyedit="actual" data-id="' + k.id + '"></dd>';
     h += '<dt>状态 / 完成情况</dt><dd>' + displayStatusChip(k) + doneTag(k.done) + '</dd>';
     h += '</dl></div>';
     h += wbsDrawerSection(w);
     openDrawer('KEY PROJECT DETAIL', h);
+    bindKeyInline(k.id);
+  }
+
+  function bindKeyInline(id) {
+    $$('[data-keyedit]').forEach(function (inp) {
+      inp.addEventListener('click', function (ev) { ev.stopPropagation(); });
+      inp.addEventListener('change', function () { updateKeyDate(id, this.getAttribute('data-keyedit'), this.value); });
+    });
+  }
+
+  function updateKeyDate(id, kind, val) {
+    var k = D.keyProjects.filter(function (x) { return x.id === id; })[0];
+    if (!k) return;
+    var p = D.pool.filter(function (x) { return x.name === k.name; })[0];
+    var w = wbsFor(k.name);
+    if (kind === 'start') {
+      k.started = val || null;
+      if (p) { p.started = val || null; APP.poolPatches[p.id] = cloneObj(p); }
+      if (w) {
+        var first = flattenWbs(w).map(taskEff).filter(function (t) { return t.start; }).sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); })[0];
+        if (first && val) {
+          var delta = diffDays(first.start, val);
+          var newEnd = first.end ? iso(new Date(parse(first.end).getTime() + delta * 86400000)) : first.end;
+          setOV('wbs', first.taskKey, { start: val, end: newEnd });
+        }
+      }
+    } else if (kind === 'kick') {
+      k.founded = val || null;
+      if (p) { p.founded = val || null; APP.poolPatches[p.id] = cloneObj(p); }
+      if (w) {
+        var kick = flattenWbs(w).map(taskEff).filter(function (t) { return t.name.indexOf('项目立项') >= 0 || t.seq === '2.6'; })[0];
+        if (kick) setOV('wbs', kick.taskKey, { actual: val || null, done: val ? '已完成' : '未完成' });
+      }
+    } else if (kind === 'plan') {
+      var oldPlan = k.plan;
+      k.plan = val || null;
+      APP.mapPlan[k.name] = k.plan;
+      if (p) { p.plan = k.plan; APP.poolPatches[p.id] = cloneObj(p); }
+      if (w && k.plan) shiftWbsMonths(k.name, monthDelta(oldPlan, k.plan));
+    } else if (kind === 'actual') {
+      k.actual = val || null;
+      if (val) k.done = '已完成';
+      if (p) {
+        p.actual = k.actual;
+        if (val) p.done = '已完成';
+        APP.poolPatches[p.id] = cloneObj(p);
+      }
+    }
+    APP.keyPatches[k.id] = cloneObj(k);
+    appSave();
+    render();
+    openKey(id);
+    toast('已更新');
   }
 
   function openMap(type, text) {

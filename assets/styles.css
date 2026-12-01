@@ -695,3 +695,21 @@ tr.overdue td{background:var(--danger-soft)}tr.overdue .t-name{color:var(--dange
 .tl-main .delay-inline{color:var(--danger);font-weight:700}
 .delay-inline{display:inline-block;margin-left:6px;color:var(--danger);font-weight:700;white-space:nowrap}
 .chip.delay-depth{font-weight:700;letter-spacing:.2px}
+
+/* Annual MAP status colors */
+.map-chip.done,.map-chip.active{background:#DFF6DD!important;border-left-color:#107C10!important;color:#0B5A0B!important}
+.map-chip.delay{background:#FDE7E9!important;border-left-color:#D13438!important;color:#A4262C!important}
+.map-chip.risk{background:#FFF4CE!important;border-left-color:#F2C811!important;color:#6B5500!important}
+.map-chip.planned{background:#4B5563!important;border-left-color:#374151!important;color:#FFFFFF!important}
+.map-chip.paused,.map-chip.cancel{background:#F3F2F1!important;border-left-color:#D2D0CE!important;color:#A19F9D!important;text-decoration:line-through}
+
+/* Annual MAP legend */
+.legend .lg-kdone,.legend .lg-kactive{background:#107C10}
+.legend .lg-krisk{background:#F2C811}
+.legend .lg-kdelay{background:#D13438}
+.legend .lg-kplanned{background:#4B5563}
+.legend .lg-kpaused{background:#D2D0CE}
+
+/* Annual MAP active normal = blue */
+.map-chip.active{background:#DEECF9!important;border-left-color:#0078D4!important;color:#005A9E!important}
+.legend .lg-kactive{background:#0078D4}
