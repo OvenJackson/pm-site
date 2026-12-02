@@ -1171,14 +1171,14 @@
   }
   function leftHTML(p) {
     if (p.done === '已完成') {
-      var cycle = p.actual && p.started ? diffDays(p.started, p.actual) : null;
-      return '<span class="num days-done">' + (cycle != null ? '周期 ' + cycle + ' 天' : '已完成') + '</span>';
+      var pstart = projectWbsInfo(p.name).firstStart || p.started;
+      var cycle = p.actual && pstart ? diffDays(pstart, p.actual) : null;
+      return '<span class="num days-done">' + (cycle != null ? cycle + ' 天' : '已完成') + '</span>';
     }
     if (p.status === '取消' || p.status === '暂停' || p.status === '未开展') return '<span class="num faint">—</span>';
     var d = leftDays(p);
     if (d == null) return '<span class="num faint">未定</span>';
     if (d < 0) return '<span class="num days-hot">延期 ' + Math.abs(d) + ' 天</span>';
-    if (d <= 21) return '<span class="num days-hot">剩 ' + d + ' 天</span>';
     return '<span class="num days-ok">剩 ' + d + ' 天</span>';
   }
   function delayRecordsOf(p) {
@@ -2440,7 +2440,11 @@ function renderOverviewCalendar() {
         if (key === 'phase') return p.phase || '';
         if (key === 'started') return projectWbsInfo(p.name).firstStart || p.started || null;
         if (key === 'plan') return p.plan || null;
+        if (key === 'founded') return projectKickDate(p);
+        if (key === 'pilot') return projectPilotDate(p);
+        if (key === 'actual') return p.actual || null;
         if (key === 'left') return leftDays(p);
+        if (key === 'devcycle') return productDevCycle(p);
         if (key === 'status') return displayStatus(p).text;
         if (key === 'done') return p.done || '';
         if (key === 'note') return p.note || '';
@@ -2485,7 +2489,7 @@ function renderOverviewCalendar() {
     h += '</div>';
 
     h += '<div class="panel"><div class="panel-body flush"><div class="table-scroll"><table class="tbl"><thead><tr>';
-    h += sortTh('pool', 'name', '产品 / 项目') + sortTh('pool', 'type', '类型') + sortTh('pool', 'owner', '负责人') + sortTh('pool', 'priority', '优先级') + sortTh('pool', 'phase', '阶段') + sortTh('pool', 'started', '项目启动') + sortTh('pool', 'plan', '计划完成') + sortTh('pool', 'left', '剩余 / 周期') + sortTh('pool', 'status', '状态') + sortTh('pool', 'done', '完成情况') + sortTh('pool', 'note', '备注') + '<th>操作</th>';
+    h += sortTh('pool', 'name', '产品 / 项目') + sortTh('pool', 'type', '类型') + sortTh('pool', 'owner', '负责人') + sortTh('pool', 'priority', '优先级') + sortTh('pool', 'phase', '阶段') + sortTh('pool', 'started', '项目启动') + sortTh('pool', 'plan', '计划完成') + sortTh('pool', 'founded', '立项时间') + sortTh('pool', 'pilot', '中试评审时间') + sortTh('pool', 'actual', '实际完成时间') + sortTh('pool', 'left', '剩余 / 周期') + sortTh('pool', 'devcycle', '产品开发周期') + sortTh('pool', 'status', '状态') + sortTh('pool', 'done', '完成情况') + sortTh('pool', 'note', '备注') + '<th>操作</th>';
     h += '</tr></thead><tbody>';
     list.forEach(function (x) {
       var p = x.p;
@@ -2496,17 +2500,25 @@ function renderOverviewCalendar() {
       h += '<td class="nowrap">' + personTag(p.owner) + '</td>';
       h += '<td>' + (p.priority ? tag(p.priority, p.priority === 'P0' ? 'rust' : p.priority === 'P1' ? 'amber' : 'gray') : '<span class="faint">—</span>') + '</td>';
       h += '<td class="nowrap muted">' + esc(p.phase || '—') + '</td>';
-      var pStart = projectWbsInfo(p.name).firstStart || p.started;
+      var pinfo = projectWbsInfo(p.name);
+      var pStart = pinfo.firstStart || p.started;
+      var pFound = projectKickDate(p);
+      var pPilot = projectPilotDate(p);
+      var devCycle = productDevCycle(p);
       h += '<td class="num">' + fmt(pStart) + '</td>';
       h += '<td class="num plan-cell">' + planRange(p) + '</td>';
+      h += '<td class="num">' + fmt(pFound) + '</td>';
+      h += '<td class="num">' + fmt(pPilot) + '</td>';
+      h += '<td class="num">' + fmt(p.actual) + '</td>';
       h += '<td>' + leftHTML(p) + '</td>';
+      h += '<td class="num">' + (p.done === '已完成' && devCycle != null ? devCycle + ' 天' : '—') + '</td>';
       h += '<td>' + displayStatusChip(p) + '</td>';
       h += '<td class="nowrap">' + doneTag(p.done) + '</td>';
       h += '<td class="ellip" title="' + esc(p.note) + '">' + esc(p.note || '—') + '</td>';
       h += '<td><div class="row-actions"><button data-act="edit-pool" data-id="' + p.id + '">编辑</button><button data-act="del-pool" data-id="' + p.id + '">删除</button></div></td>';
       h += '</tr>';
     });
-    if (!list.length) h += '<tr><td colspan="12"><div class="empty"><b>没有匹配的项目</b>调整筛选条件试试</div></td></tr>';
+    if (!list.length) h += '<tr><td colspan="16"><div class="empty"><b>没有匹配的项目</b>调整筛选条件试试</div></td></tr>';
     h += '</tbody></table></div></div></div>';
     return h;
   }
@@ -3929,11 +3941,36 @@ function poolAddRowHtml() {
 
   function projectWbsInfo(name) {
     var w = wbsFor(name);
-    if (!w) return { w: null, firstStart: null, kickActual: null };
+    if (!w) return { w: null, firstStart: null, kickActual: null, pilotActual: null };
     var tasks = flattenWbs(w).map(taskEff);
     var first = tasks.filter(function (t) { return t.start; }).sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); })[0];
     var kick = tasks.filter(function (t) { return t.name.indexOf('项目立项') >= 0 || t.seq === '2.6'; })[0];
-    return { w: w, firstStart: first ? first.start : null, kickActual: kick ? (kick.actual || null) : null };
+    var pilot = tasks.filter(function (t) { return t.name.indexOf('中试技术评审') >= 0 || t.seq === '4.2'; })[0];
+    return {
+      w: w, firstStart: first ? first.start : null,
+      kickActual: kick ? (kick.actual || null) : null,
+      pilotActual: pilot ? (pilot.actual || null) : null
+    };
+  }
+
+  function projectKickDate(p) {
+    if (!p) return null;
+    var info = projectWbsInfo(p.name);
+    return info.kickActual || p.founded || null;
+  }
+
+  function projectPilotDate(p) {
+    if (!p) return null;
+    var info = projectWbsInfo(p.name);
+    return info.pilotActual || p.pilotReview || null;
+  }
+
+  function productDevCycle(p) {
+    if (!p || p.done !== '已完成') return null;
+    var start = projectKickDate(p), end = projectPilotDate(p);
+    if (!start || !end) return null;
+    var d = diffDays(start, end);
+    return d != null && d >= 0 ? d : null;
   }
 
   function wbsDrawerSection(w) {
@@ -3980,8 +4017,13 @@ function poolAddRowHtml() {
     h += '<dt>负责人</dt><dd>' + personTag(p.owner) + '</dd>';
     h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.firstStart || p.started || '') + '" data-pooledit="start" data-id="' + p.id + '"></dd>';
     h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.kickActual || p.founded || '') + '" data-pooledit="kick" data-id="' + p.id + '"></dd>';
+    h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.pilotActual || p.pilotReview || '') + '" data-pooledit="pilot" data-id="' + p.id + '"></dd>';
     h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(p.plan || '') + '" data-pooledit="plan" data-id="' + p.id + '">' + (p.plan && p.done !== '已完成' ? ' <span class="faint">（' + (leftDays(p) < 0 ? '延期 ' + Math.abs(leftDays(p)) + ' 天' : '剩 ' + leftDays(p) + ' 天') + '）</span>' : '') + delayPlanLines(p) + '</dd>';
     h += '<dt>实际完成时间</dt><dd><input class="date-in" type="date" value="' + esc(p.actual || '') + '" data-pooledit="actual" data-id="' + p.id + '"></dd>';
+    if (p.done === '已完成') {
+      var dcycle = productDevCycle(p);
+      h += '<dt>产品开发周期</dt><dd><span class="' + (dcycle != null ? 'days-done' : 'faint') + '">' + (dcycle != null ? dcycle + ' 天' : '—') + '</span></dd>';
+    }
     h += '<dt>状态 / 完成情况</dt><dd>' + displayStatusChip(p) + doneTag(p.done) + '</dd>';
     h += '</dl></div>';
     h += wbsDrawerSection(w);
@@ -4014,11 +4056,19 @@ function poolAddRowHtml() {
       }
       if (key) { key.started = val || null; APP.keyPatches[key.id] = cloneObj(key); }
     } else if (kind === 'kick') {
+      p.founded = val || null;
       if (w) {
         var kick = flattenWbs(w).map(taskEff).filter(function (t) { return t.name.indexOf('项目立项') >= 0 || t.seq === '2.6'; })[0];
         if (kick) setOV('wbs', kick.taskKey, { actual: val || null, done: val ? '已完成' : kick.done });
       }
       if (key) { key.founded = val || null; APP.keyPatches[key.id] = cloneObj(key); }
+    } else if (kind === 'pilot') {
+      p.pilotReview = val || null;
+      if (w) {
+        var pilot = flattenWbs(w).map(taskEff).filter(function (t) { return t.name.indexOf('中试技术评审') >= 0 || t.seq === '4.2'; })[0];
+        if (pilot) setOV('wbs', pilot.taskKey, { actual: val || null, done: val ? '已完成' : pilot.done });
+      }
+      if (key) { key.pilotReview = p.pilotReview; APP.keyPatches[key.id] = cloneObj(key); }
     } else if (kind === 'plan') {
       var oldPlan = p.plan;
       p.plan = val || null;
@@ -4048,8 +4098,13 @@ function poolAddRowHtml() {
     h += '<dt>负责人</dt><dd>' + personTag(k.owner) + '</dd>';
     h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.firstStart || k.started || '') + '" data-keyedit="start" data-id="' + k.id + '"></dd>';
     h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.kickActual || k.founded || '') + '" data-keyedit="kick" data-id="' + k.id + '"></dd>';
+    h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.pilotActual || k.pilotReview || '') + '" data-keyedit="pilot" data-id="' + k.id + '"></dd>';
     h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.plan || '') + '" data-keyedit="plan" data-id="' + k.id + '">' + (k.plan && k.done !== '已完成' ? ' <span class="faint">（' + (leftDays(k) < 0 ? '延期 ' + Math.abs(leftDays(k)) + ' 天' : '剩 ' + leftDays(k) + ' 天') + '）</span>' : '') + delayPlanLines(k) + '</dd>';
     h += '<dt>实际完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.actual || '') + '" data-keyedit="actual" data-id="' + k.id + '"></dd>';
+    if (k.done === '已完成') {
+      var kcycle = productDevCycle(k);
+      h += '<dt>产品开发周期</dt><dd><span class="' + (kcycle != null ? 'days-done' : 'faint') + '">' + (kcycle != null ? kcycle + ' 天' : '—') + '</span></dd>';
+    }
     h += '<dt>状态 / 完成情况</dt><dd>' + displayStatusChip(k) + doneTag(k.done) + '</dd>';
     h += '</dl></div>';
     h += wbsDrawerSection(w);
@@ -4086,6 +4141,13 @@ function poolAddRowHtml() {
       if (w) {
         var kick = flattenWbs(w).map(taskEff).filter(function (t) { return t.name.indexOf('项目立项') >= 0 || t.seq === '2.6'; })[0];
         if (kick) setOV('wbs', kick.taskKey, { actual: val || null, done: val ? '已完成' : '未完成' });
+      }
+    } else if (kind === 'pilot') {
+      k.pilotReview = val || null;
+      if (p) { p.pilotReview = val || null; APP.poolPatches[p.id] = cloneObj(p); }
+      if (w) {
+        var pilot = flattenWbs(w).map(taskEff).filter(function (t) { return t.name.indexOf('中试技术评审') >= 0 || t.seq === '4.2'; })[0];
+        if (pilot) setOV('wbs', pilot.taskKey, { actual: val || null, done: val ? '已完成' : '未完成' });
       }
     } else if (kind === 'plan') {
       var oldPlan = k.plan;
