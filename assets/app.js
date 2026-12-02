@@ -1367,6 +1367,7 @@
         var dm = delayedTaskMap(k.name);
         flattenWbs(w).map(taskEff).forEach(function (t) {
           if (!t.end) return;
+          if (t.notDo) return;
           var views = dm[t.taskKey] || [];
           var view = views.length ? views[views.length - 1] : null;
           var date = view ? view.end : t.end;
@@ -1502,7 +1503,7 @@ function renderOverviewCalendar() {
     var days = new Date(y, mo, 0).getDate();
     var entries = overviewCalendarEntries(mk);
     var week = ['一', '二', '三', '四', '五', '六', '日'];
-    var h = '<div class="panel ov-calendar"><div class="panel-head"><div class="ph-l"><h3>重点项目日历</h3><span class="ph-sub">按计划完成时间落到日历；有延期时按延期后的任务完成时间展示</span></div>';
+    var h = '<div class="panel ov-calendar"><div class="panel-head"><div class="ph-l"><h3>重点项目日历</h3></div>';
     h += '<div class="cal-nav"><button class="cal-nav-btn" data-calnav="prev">‹</button><b>' + y + '年' + mo + '月</b><button class="cal-nav-btn" data-calnav="next">›</button><button class="cal-nav-btn cal-today" data-calnav="today">本月</button></div></div>';
     h += '<div class="cal-grid"><div class="cal-dow">' + week.map(function (w) { return '<span>' + w + '</span>'; }).join('') + '</div>';
     var total = Math.ceil((offset + days) / 7) * 7;
@@ -1585,6 +1586,8 @@ function renderOverviewCalendar() {
       var aTip = d.label + ' 实际完成：' + d.actual + ' 项\n已完成项目：' + doneNames;
       var oTip = d.label + ' 按时完成：' + d.onTime + ' 项\n按时完成率：' + d.onTimeRate + '%\n按时完成项目：' + onTimeNames;
       var rTip = d.label + ' 完成率：' + d.rate + '%（' + d.done + '/' + d.planned + '）\n已完成：' + doneNames + '\n未完成：' + pendingNames;
+      var overlap = d.rate === d.onTimeRate;
+      var cTip = d.label + ' 完成率：' + d.rate + '%（' + d.done + '/' + d.planned + '）\n按时完成率：' + d.onTimeRate + '%\n完成项目：' + doneNames + '\n按时完成项目：' + onTimeNames + '\n未完成项目：' + pendingNames;
       bars += '<rect data-ovm="' + esc(pTip) + '" x="' + px + '" y="' + (T + ch - ph) + '" width="' + bw + '" height="' + ph + '" fill="#8FA3B8"><title>' + esc(pTip) + '</title></rect>';
       bars += '<rect data-ovm="' + esc(aTip) + '" x="' + (px + bw + 2) + '" y="' + (T + ch - ah) + '" width="' + bw + '" height="' + ah + '" fill="#107C10"><title>' + esc(aTip) + '</title></rect>';
       bars += '<rect data-ovm="' + esc(oTip) + '" x="' + (px + 2 * (bw + 2)) + '" y="' + (T + ch - oh) + '" width="' + bw + '" height="' + oh + '" fill="#0078D4"><title>' + esc(oTip) + '</title></rect>';
@@ -1592,8 +1595,8 @@ function renderOverviewCalendar() {
       var oy = T + ch - d.onTimeRate / 100 * ch;
       pts += (i ? ' ' : '') + (x + step / 2) + ',' + cy;
       ptsOn += (i ? ' ' : '') + (x + step / 2) + ',' + oy;
-      dots += '<circle data-ovm="' + esc(rTip) + '" cx="' + (x + step / 2) + '" cy="' + cy + '" r="2.6" fill="#CA5010"><title>' + esc(rTip) + '</title></circle>';
-      odots += '<circle data-ovm="' + esc(oTip) + '" cx="' + (x + step / 2) + '" cy="' + oy + '" r="7" fill="transparent" pointer-events="all"><title>' + esc(oTip) + '</title></circle>' +
+      dots += '<circle data-ovm="' + esc(overlap ? cTip : rTip) + '" cx="' + (x + step / 2) + '" cy="' + cy + '" r="2.6" fill="#CA5010"><title>' + esc(overlap ? cTip : rTip) + '</title></circle>';
+      odots += '<circle data-ovm="' + esc(overlap ? cTip : oTip) + '" cx="' + (x + step / 2) + '" cy="' + oy + '" r="7" fill="transparent" pointer-events="all"><title>' + esc(overlap ? cTip : oTip) + '</title></circle>' +
         '<circle cx="' + (x + step / 2) + '" cy="' + oy + '" r="2.4" fill="#F2C811" pointer-events="none"></circle>';
       bars += '<text x="' + (x + step / 2) + '" y="' + (H - 8) + '" font-size="9.5" text-anchor="middle" fill="#4B4A47">' + d.label.slice(2) + '</text>';
     });
@@ -1603,7 +1606,14 @@ function renderOverviewCalendar() {
       '<text x="' + (L - 4) + '" y="' + (T + 4) + '" font-size="9.5" text-anchor="end" fill="#4B4A47">' + maxC + '</text>' +
       '<text x="' + (L - 4) + '" y="' + (T + ch) + '" font-size="9.5" text-anchor="end" fill="#4B4A47">0</text></svg>';
 
-    return '<div class="panel ov-month-panel"><div class="panel-head"><div class="ph-l"><h3>重点项目月度完成情况</h3><span class="ph-sub">柱形为计划 / 实际 / 按时完成项目数，实线为完成率，虚线为按时完成率</span></div></div><div class="panel-body"><div class="ovm-chart"><div class="legend" style="margin-bottom:2px"><span><i style="background:#8FA3B8"></i>计划完成</span><span><i style="background:#107C10"></i>实际完成</span><span><i style="background:#0078D4"></i>按时完成</span><span><i style="background:#CA5010"></i>完成率</span><span><i style="background:none;border-top:2px dashed #F2C811;height:0;border-radius:0"></i>按时完成率</span></div>' + svg + '<div class="ovm-tip" hidden></div></div></div></div>';
+    var curKey = currentMonthKey();
+    var curIdx = data.findIndex(function (d) { return d.key === curKey; });
+    var curStat = curIdx >= 0 ? data[curIdx] : null;
+    var prevStat = curIdx > 0 ? data[curIdx - 1] : null;
+    var rateDelta = curStat && prevStat ? curStat.onTimeRate - prevStat.onTimeRate : null;
+    var rateTxt = curStat ? curStat.onTimeRate + '%' : '—';
+    var deltaTxt = rateDelta == null ? '— 环比上月' : rateDelta > 0 ? '↑ 环比上月增长 ' + rateDelta + '%' : rateDelta < 0 ? '↓ 环比上月下降 ' + Math.abs(rateDelta) + '%' : '→ 环比上月持平';
+    return '<div class="panel ov-month-panel"><div class="panel-head"><div class="ph-l"><h3>重点项目月度完成情况</h3><span class="ph-sub">柱形为计划 / 实际 / 按时完成项目数，实线为完成率，虚线为按时完成率</span></div><div class="ov-rate-kpi"><span>本月按时完成率</span><b>' + rateTxt + '</b><em class="' + (rateDelta > 0 ? 'up' : rateDelta < 0 ? 'down' : '') + '">' + deltaTxt + '</em></div></div><div class="panel-body"><div class="ovm-chart"><div class="legend" style="margin-bottom:2px"><span><i style="background:#8FA3B8"></i>计划完成</span><span><i style="background:#107C10"></i>实际完成</span><span><i style="background:#0078D4"></i>按时完成</span><span><i style="background:#CA5010"></i>完成率</span><span><i style="background:none;border-top:2px dashed #F2C811;height:0;border-radius:0"></i>按时完成率</span></div>' + svg + '<div class="ovm-tip" hidden></div></div></div></div>';
   }
 
   function ovTypeData() {
@@ -1650,7 +1660,7 @@ function renderOverviewCalendar() {
     var opts = '<option value="">全部月份</option>' + d.months.map(function (m) {
       return '<option value="' + m.key + '"' + (d.typeMonth === m.key ? ' selected' : '') + '>' + m.label + '</option>';
     }).join('');
-    return '<div class="panel ov-type-panel"><div class="panel-head"><div class="ph-l"><h3>项目类型占比</h3><span class="ph-sub">' + d.total + ' 个项目 · ' + d.label + '</span></div><div class="ov-month-filter"><label>月份</label><select id="ov-type-month">' + opts + '</select></div></div><div class="panel-body ov-type-share"><div class="ov-type-donut-wrap">' + donut + '<div class="ov-type-legend">' + legend + '</div></div></div></div>';
+    return '<div class="panel ov-type-panel"><div class="panel-head"><div class="ph-l"><h3>项目类型占比</h3></div><div class="ov-month-filter"><label>月份</label><select id="ov-type-month">' + opts + '</select></div></div><div class="panel-body ov-type-combined"><div class="ov-type-share"><div class="ov-type-donut-wrap">' + donut + '<div class="ov-type-legend">' + legend + '</div></div></div>' + renderOwnerProjectsPanel() + '</div></div>';
   }
 
   function renderOwnerProjectsPanel() {
@@ -1675,9 +1685,9 @@ function renderOverviewCalendar() {
         return '<i style="width:' + (r.types[t] / max * 100) + '%;background:' + ovTypeColor(t, i) + '" title="' + esc(t + ' · ' + r.types[t] + ' 项') + '"></i>';
       }).join('');
       var meta = typeNames.map(function (t) { return esc(t) + ' ' + r.types[t]; }).join(' · ');
-      return '<div class="ov-owner-row"><div class="ov-owner-top"><span>' + esc(r.name) + '</span><b>' + r.total + ' 项</b></div><div class="ov-owner-bar">' + segments + '</div><div class="ov-owner-meta" title="' + meta + '">' + meta + '</div></div>';
+      return '<div class="ov-owner-row"><div class="ov-owner-top">' + personTag(r.name) + '<b>' + r.total + ' 项</b></div><div class="ov-owner-bar">' + segments + '</div><div class="ov-owner-meta" title="' + meta + '">' + meta + '</div></div>';
     }).join('') || '<div class="empty" style="padding:16px 0">暂无数据</div>';
-    return '<div class="panel ov-owner-panel"><div class="panel-head"><div class="ph-l"><h3>项目负责人项目数量</h3><span class="ph-sub">' + d.label + ' · ' + d.total + ' 个项目</span></div></div><div class="panel-body"><div class="ov-owner-list">' + body + '</div></div></div>';
+    return '<div class="ov-owner-section"><div class="ov-owner-head"><b>项目负责人</b></div><div class="ov-owner-list">' + body + '</div></div>';
   }
 
     function renderMonthlyWbsProgressPanel() {
@@ -1699,7 +1709,7 @@ function renderOverviewCalendar() {
     var opts = months.map(function (m) {
       return '<option value="' + m.key + '"' + (wm === m.key ? ' selected' : '') + '>' + m.label + '</option>';
     }).join('');
-    return '<div class="panel ov-progress-panel"><div class="panel-head"><div class="ph-l"><h3>月度 WBS 完成进度</h3><span class="ph-sub">所选月份到期任务 · 实时统计</span></div><div class="ov-month-filter"><label>月份</label><select id="ov-wbs-month">' + opts + '</select></div></div><div class="panel-body"><div class="ov-progress-wrap"><div class="ov-progress-donut" style="background:conic-gradient(#0078D4 0 ' + rate + '%, #EDEBE9 ' + rate + '% 100%)"><div><b>' + rate + '%</b><span>' + esc(label) + '</span></div></div><div class="ov-progress-stats"><div><span>已完成</span><b>' + done + ' / ' + total + '</b></div><div><span>未完成</span><b>' + open + '</b></div><div><span>延期风险</span><b>' + risk + '</b></div></div></div></div></div>';
+    return '<div class="panel ov-progress-panel"><div class="panel-head"><div class="ph-l"><h3>月度 WBS 完成进度</h3></div><div class="ov-month-filter"><label>月份</label><select id="ov-wbs-month">' + opts + '</select></div></div><div class="panel-body"><div class="ov-progress-wrap"><div class="ov-progress-donut" style="background:conic-gradient(#0078D4 0 ' + rate + '%, #EDEBE9 ' + rate + '% 100%)"><div><b>' + rate + '%</b><span>' + esc(label) + '</span></div></div><div class="ov-progress-stats"><div><span>已完成</span><b>' + done + ' / ' + total + '</b></div><div><span>未完成</span><b>' + open + '</b></div><div><span>延期</span><b>' + risk + '</b></div></div></div></div></div>';
   }
 
   
@@ -1838,15 +1848,16 @@ function renderOverviewCalendar() {
     h += '<div><span>完成率</span><b>' + poolRate + '<em>%</em></b></div>';
     h += '</div></div>';
 
-    h += '<div class="kpis">';
+    h += '<div class="kpis overview-kpis">';
     h += kpi('重点项目总数', keyTotal, '项', 'info', '01', '占项目池 ' + keyTotal + ' / ' + D.pool.length + ' · ' + pct(keyTotal, D.pool.length) + '%', 'goto-key', '', '', '');
     h += kpi('未完成', keyOpen, '项', 'warm', '02', '占重点项目 ' + pct(keyOpen, keyTotal) + '%', 'goto-key', '', '', 'open');
     h += kpi('延期风险项目总数', keyWindow, '项', 'ok', '03', '7 天内到期 ' + keyWindow + ' 项', 'goto-key', 'risk', '');
     h += kpi('已延期项目总数', keyDelayed, '项', 'warn', '04', '占重点项目 ' + pct(keyDelayed, keyTotal) + '%', 'goto-key', 'delay', '');
     h += kpi('本月重点关注', keyMonth, '项', 'mute', '05', '本月 WBS 任务 ' + monthTasks.length + ' 条', 'goto-key', '', 'current');
+    h += kpi('平均周期', avgProjectCycle(D.keyProjects), '天', 'info', '06', '已完成项目平均完成周期');
     h += '</div>';
 
-    h += '<div class="ov-month-row">' + renderOvMonthPanel() + '<div class="ov-type-col">' + renderOvTypePanel() + renderOwnerProjectsPanel() + '</div></div>';
+    h += '<div class="ov-month-row">' + renderOvMonthPanel() + '<div class="ov-type-col">' + renderOvTypePanel() + '</div></div>';
     h += '<div class="ov-top-row">' + renderOverviewCalendar() + '<div class="ov-right-col">' + renderOverviewMapPanel() + renderMonthlyWbsProgressPanel() + '</div></div>';
     h += '<div class="grid-2">';
     h += '<div class="panel"><div class="panel-head"><div class="ph-l"><h3>重点项目推进</h3><span class="ph-sub">仅展示未完成 · 共 ' + keyList.length + ' 项 · 滚动查看全部</span></div><button class="panel-link" data-nav="key">全部重点项目 →</button></div><div class="panel-body tight"><div class="key-scroll">';
@@ -1879,6 +1890,15 @@ function renderOverviewCalendar() {
       .map(function (c) { return diffDays(c.request, c.finish); }).filter(function (n) { return n != null; });
     if (!list.length) return '—';
     return Math.round(list.reduce(function (a, b) { return a + b; }, 0) / list.length);
+  }
+  function avgProjectCycle(list) {
+    var vals = (list || []).filter(function (p) {
+      var start = p.started || p.founded;
+      return p.done === '已完成' && start && p.actual;
+    }).map(function (p) { return diffDays(p.started || p.founded, p.actual); })
+      .filter(function (n) { return n != null && n >= 0; });
+    if (!vals.length) return '—';
+    return Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length);
   }
 
   function wbsProjectMeta(name) {
@@ -2012,8 +2032,8 @@ function renderOverviewCalendar() {
     var keyRiskN = D.keyProjects.filter(keyRiskInfo).length;
 
     var h = '<div class="page-head"><div><h2>26—27 年重点项目规划</h2>';
-    h += '<p>横轴为月份，纵轴为产品开发类型；每个重点项目按计划完成月份落位，点击色块查看详情。</p></div>';
-    h += '<div class="head-meta"><div><span>重点项目</span><b>' + D.keyProjects.length + '</b></div><div><span>未完成</span><b>' + keyOpen + '</b></div><div><span>延期与风险</span><b>' + keyRiskN + '</b></div></div></div>';
+    h += '</div>';
+    h += '<div class="head-meta"><div><span>重点项目</span><b>' + D.keyProjects.length + '</b></div><div><span>未完成</span><b>' + keyOpen + '</b></div><div><span>延期与风险</span><b>' + keyRiskN + '</b></div><div><span>平均周期</span><b>' + avgProjectCycle(D.keyProjects) + ' 天</b></div></div></div>';
 
     h += '<div class="map-toolbar">';
     h += '<div class="field no-caret"><input id="map-q" type="search" placeholder="搜索项目 / 负责人" value="' + esc(st.q) + '"></div>';
@@ -2448,7 +2468,7 @@ function renderOverviewCalendar() {
     var stat = { done: 0, delay: 0, active: 0, paused: 0, planned: 0, cancel: 0 };
     D.pool.forEach(function (p) { stat[poolState(p)] = (stat[poolState(p)] || 0) + 1; });
 
-    var h = '<div class="page-head"><div><h2>26—27 年全部项目规划</h2><p>覆盖新产品开发、性能优化、原料替代、行业应用、配件与呆滞料处理。</p></div><div class="head-meta"><div><span>项目总数</span><b>' + D.pool.length + '</b></div><div><span>已完成</span><b>' + stat.done + '</b></div><div><span>延期</span><b>' + stat.delay + '</b></div></div></div>';
+    var h = '<div class="page-head"><div><h2>26—27 年全部项目规划</h2><p>覆盖新产品开发、性能优化、原料替代、行业应用、配件与呆滞料处理。</p></div><div class="head-meta"><div><span>项目总数</span><b>' + D.pool.length + '</b></div><div><span>已完成</span><b>' + stat.done + '</b></div><div><span>延期</span><b>' + stat.delay + '</b></div><div><span>平均周期</span><b>' + avgProjectCycle(D.pool) + ' 天</b></div></div></div>';
 
     h += '<div class="toolbar">';
     h += '<div class="field no-caret"><input id="pool-q" type="search" placeholder="搜索产品 / 负责人 / 备注" value="' + esc(st.q) + '"></div>';
@@ -2558,7 +2578,7 @@ function renderOverviewCalendar() {
     var riskN = D.keyProjects.filter(function (k) { return displayStatus(k).key === 'risk'; }).length;
     var delayN = D.keyProjects.filter(function (k) { return displayStatus(k).key === 'delay'; }).length;
 
-    var h = '<div class="page-head"><div><h2>确认开展的重点监控项目</h2><p>与 WBS 拆解联动，显示任务完成率、下一任务与关键节点。</p></div><div class="head-meta"><div><span>重点项目</span><b>' + D.keyProjects.length + '</b></div><div><span>未完成</span><b>' + keyOpenN + '</b></div><div><span>延期风险</span><b>' + riskN + '</b></div><div><span>延期</span><b>' + delayN + '</b></div></div></div>';
+    var h = '<div class="page-head"><div><h2>确认开展的重点监控项目</h2><p>与 WBS 拆解联动，显示任务完成率、下一任务与关键节点。</p></div><div class="head-meta"><div><span>重点项目</span><b>' + D.keyProjects.length + '</b></div><div><span>未完成</span><b>' + keyOpenN + '</b></div><div><span>延期风险</span><b>' + riskN + '</b></div><div><span>延期</span><b>' + delayN + '</b></div><div><span>平均周期</span><b>' + avgProjectCycle(D.keyProjects) + ' 天</b></div></div></div>';
 
     h += '<div class="toolbar">';
     h += '<div class="field no-caret"><input id="key-q" type="search" placeholder="搜索项目 / 负责人" value="' + esc(st.q) + '"></div>';
@@ -2836,7 +2856,7 @@ function outOrderedBalls(arr, prog) {
     var inTest = (buckets['一轮测试'] || []).length + (buckets['二轮测试'] || []).length;
     var adopted = (buckets['完成引进'] || []).length;
 
-    var h = '<div class="page-head"><div><h2>外协产品引进进度</h2><p>寻源池 → 一轮 → 二轮 → 引进 → 引进结束；拖动小球即可调整阶段，点击小球查看详情。</p></div><div class="head-meta"><div><span>跟单记录</span><b>' + D.outsourcing.length + '</b></div><div><span>已引进</span><b>' + adopted + '</b></div><div><span>在测</span><b>' + inTest + '</b></div></div></div>';
+    var h = '<div class="page-head"><div><h2>外协产品引进进度</h2></div><div class="head-meta"><div><span>跟单记录</span><b>' + D.outsourcing.length + '</b></div><div><span>已引进</span><b>' + adopted + '</b></div><div><span>在测</span><b>' + inTest + '</b></div></div></div>';
 
     h += '<div class="toolbar"><div class="field no-caret"><input id="out-q" type="search" placeholder="搜索产品 / 供应商 / 测试结果" value="' + esc(st.q) + '"></div>';
     h += selectField('out-type', '全部品类', types.map(function (t) { return [t, t]; }), st.type);
@@ -2907,7 +2927,7 @@ function outOrderedBalls(arr, prog) {
     var doing = D.colors.filter(function (c) { return c.done !== '已完成' && c.status === '正常'; }).length;
     var paused = D.colors.filter(function (c) { return colorStatus(c) === '未启动'; }).length;
 
-    var h = '<div class="page-head"><div><h2>产品配色需求与交付</h2><p>按需求部门与 SPU 跟踪配色进度，色卡色块仅按色名近似显示，最终以实物为准。</p></div><div class="head-meta"><div><span>需求总数</span><b>' + D.colors.length + '</b></div><div><span>已完成</span><b>' + done + '</b></div><div><span>平均周期</span><b>' + avgColorCycle() + ' 天</b></div></div></div>';
+    var h = '<div class="page-head"><div><h2>产品配色需求与交付</h2></div><div class="head-meta"><div><span>需求总数</span><b>' + D.colors.length + '</b></div><div><span>已完成</span><b>' + done + '</b></div><div><span>平均周期</span><b>' + avgColorCycle() + ' 天</b></div></div></div>';
 
     h += '<div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))">';
     h += kpi('配色需求', D.colors.length, '条', 'info', '01', '覆盖 ' + spus.length + ' 个 SPU');
@@ -2934,7 +2954,7 @@ function outOrderedBalls(arr, prog) {
       var left = c.due ? diffDays(TODAY, c.due) : null;
       h += '<tr data-act="open-color" data-id="' + c.id + '">';
       h += '<td class="name">' + esc(c.spu) + '</td>';
-      h += '<td><span class="swatch" style="' + colorStyle(c.color) + '"></span> <b style="font-weight:600">' + esc(c.color) + '</b>' + (c.ref ? '<small style="display:block;color:var(--faint);font-size:9.5px;margin-left:20px">' + esc(c.ref) + '</small>' : '') + '</td>';
+      h += '<td><span class="swatch" style="' + colorStyle(c.color, c.ref) + '"></span> <b style="font-weight:600">' + esc(c.color) + '</b>' + (c.ref ? '<small style="display:block;color:var(--faint);font-size:9.5px;margin-left:20px">' + esc(c.ref) + '</small>' : '') + '</td>';
       h += '<td class="muted nowrap">' + esc(c.ctype) + '</td>';
       h += '<td class="nowrap">' + esc(c.dept) + '</td>';
       h += '<td class="num">' + fmt(c.due) + '</td>';
@@ -2943,7 +2963,7 @@ function outOrderedBalls(arr, prog) {
       h += '<td class="num ' + (c.done === '已完成' ? 'days-done' : (left != null && left < 0 ? 'days-hot' : '')) + '">' + (c.done === '已完成' ? (cyc != null ? cyc + ' 天' : '—') : left == null ? '—' : left < 0 ? '延期 ' + Math.abs(left) + ' 天' : '剩 ' + left + ' 天') + '</td>';
       h += '<td>' + colorStatusChip(colorStatus(c)) + '</td>';
       h += '<td class="ellip" title="' + esc(c.note) + '">' + esc(c.note || '—') + '</td>';
-      h += '<td><div class="row-actions"><button data-act="color-edit" data-id="' + esc(c.id) + '">编辑</button><button data-act="color-del" data-id="' + esc(c.id) + '">删除</button></div></td>';
+      h += '<td><div class="row-actions"><button data-act="color-del" data-id="' + esc(c.id) + '">删除</button></div></td>';
       h += '</tr>';
     });
     if (!list.length) h += '<tr><td colspan="11"><div class="empty"><b>没有匹配的配色需求</b>调整筛选条件试试</div></td></tr>';
@@ -2959,7 +2979,77 @@ function outOrderedBalls(arr, prog) {
     ['薰衣草', '#A997C9'], ['紫', '#7C5AA5'], ['咖啡', '#5C4232'], ['咖', '#5C4232'], ['棕', '#6E4B36'],
     ['米', '#E4D6B4'], ['灰棕', '#7A6653'], ['黑', '#1E1E1C']
   ];
-  function colorStyle(name) {
+  var PANTONE_HEX = {
+    '186C': '#C8102E', '185C': '#E4002B', '187C': '#C60C30', '200C': '#BA0B2F',
+    '202C': '#862633', '234C': '#A2006D', '268C': '#753BBD', '286C': '#0033A0',
+    '293C': '#003DA5', '300C': '#005EB8', '306C': '#00B5E2', '320C': '#009CA6',
+    '348C': '#00843D', '354C': '#00B140', '375C': '#97D700', '382C': '#C4D600',
+    '420C': '#C7C9C7', '421C': '#B0B3B2', '422C': '#9EA2A2', '423C': '#898D8D',
+    '424C': '#717575', '425C': '#54585A', '426C': '#25282A', '427C': '#D0D3D4',
+    '428C': '#ADB0B2', '429C': '#8A8D8F', '430C': '#7C878E', '431C': '#5B6770',
+    '432C': '#333F48', '433C': '#1D252C', '438C': '#3D3935', '469C': '#6B4F3A',
+    '484C': '#9A3324', '485C': '#DA291C', '497C': '#3E2B2B', '532C': '#1F2A2C',
+    '547C': '#003A4F', '549C': '#6BA5B4', '550C': '#5C8F9C', '552C': '#9BB8C3',
+    '561C': '#1F5A4A', '562C': '#006A52', '563C': '#00A499', '564C': '#52B5A8',
+    '568C': '#00A6A0', '570C': '#6CC24A', '574C': '#4A5C2A', '575C': '#6B7F2E',
+    '576C': '#7C9A34', '577C': '#A3BE6C', '578C': '#D5DDA5', '581C': '#7A7A2E',
+    '582C': '#9E9E2D', '583C': '#C4C43C', '584C': '#E0E05A', '585C': '#F0F05A',
+    '586C': '#F5F58C', '600C': '#F2F0A1', '601C': '#F0EB9C', '602C': '#E8E0A0',
+    '603C': '#F2E6A0', '604C': '#F5E6A0', '605C': '#F5E0A0', '606C': '#F5DAA0',
+    '607C': '#F5D5A0', '608C': '#F5C9A0', '609C': '#F5BFA0', '610C': '#E8A87C',
+    '611C': '#D99C4A', '612C': '#C49A00', '613C': '#B38E00', '614C': '#9E8200',
+    '615C': '#8A7500', '616C': '#7A6A00', '617C': '#6B5E00', '618C': '#5A5000',
+    '619C': '#4A4300', '620C': '#3D3800', '621C': '#D1D5D0', '622C': '#B4B9B8',
+    '623C': '#9AA0A0', '624C': '#7C8383', '625C': '#5E6668', '626C': '#3E484A',
+    '627C': '#29353A', '628C': '#C5DCE0', '629C': '#A3CBD3', '630C': '#7FB2C0',
+    '631C': '#5A9AAA', '632C': '#3A7F90', '633C': '#006B7D', '634C': '#005A6B',
+    '635C': '#A5D8D8', '636C': '#7FC7D0', '637C': '#5AB8C5', '638C': '#00A9C0',
+    '639C': '#0099B5', '640C': '#0089A7', '641C': '#006B8A', '642C': '#D1DDE3',
+    '643C': '#B8C9D0', '644C': '#9AAEB8', '645C': '#7A94A0', '646C': '#5A7684',
+    '647C': '#3E5B6B', '648C': '#1F3E4A', '649C': '#E0E3E5', '650C': '#C7CDD1',
+    '651C': '#A9B3BA', '652C': '#8593A0', '653C': '#5A6B7A', '654C': '#1F3A50',
+    '655C': '#0F2A3A', '656C': '#DCE5F0', '657C': '#B8CDE0', '658C': '#8AA9C9',
+    '659C': '#5A85B5', '660C': '#2A5A9A', '661C': '#003A7A', '662C': '#002A5A',
+    '663C': '#E0D0E3', '664C': '#C9B8D0', '665C': '#A997B8', '666C': '#8A75A0',
+    '667C': '#5A4A7A', '668C': '#3A2A5A', '669C': '#2A1F4A', '670C': '#F5E0EF',
+    '671C': '#F0C9E0', '672C': '#E8A9D0', '673C': '#E07FB8', '674C': '#C95A9A',
+    '675C': '#A93A7A', '676C': '#8A2A5A', '677C': '#F5DDE3', '678C': '#F0C9D0',
+    '679C': '#E8B0C0', '680C': '#D99AA8', '681C': '#C77A8A', '682C': '#A95A6B',
+    '683C': '#8A3A4A', '684C': '#F0D9D9', '685C': '#E8C7C7', '686C': '#D9B0B0',
+    '687C': '#C79999', '688C': '#B87F7F', '689C': '#9A5A5A', '690C': '#7A3A3A',
+    '7518C': '#6D4C3D', 'COOLGRAY1C': '#D9D9D6', 'COOLGRAY2C': '#D0D1CF',
+    'COOLGRAY3C': '#C8C9C7', 'COOLGRAY4C': '#BBBCBC', 'COOLGRAY5C': '#A9ABAD',
+    'COOLGRAY6C': '#9B9D9F', 'COOLGRAY7C': '#8E9092', 'COOLGRAY8C': '#828487',
+    'COOLGRAY9C': '#747678', 'COOLGRAY10C': '#67696B', 'COOLGRAY11C': '#5A5C5E'
+  };
+  function colorFromRef(ref) {
+    var s = String(ref || '').trim();
+    if (!s) return null;
+    var hm = s.match(/#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/);
+    if (!hm) hm = s.match(/\b(?:HEX|RGB)\s*[:：]?\s*([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/i);
+    if (!hm && /^[0-9a-fA-F]{6}$/.test(s)) hm = [s, s];
+    if (hm) {
+      var hex = hm[1];
+      if (hex.length === 3) hex = hex.split('').map(function (c) { return c + c; }).join('');
+      return '#' + hex.toUpperCase();
+    }
+    var u = s.toUpperCase();
+    var gray = u.match(/(?:COOL|WARM)\s*GRAY\s*(\d{1,2})\s*C?/);
+    if (gray) {
+      var gk = (u.indexOf('WARM') >= 0 ? 'WARMGRAY' : 'COOLGRAY') + (+gray[1]) + 'C';
+      if (PANTONE_HEX[gk]) return PANTONE_HEX[gk];
+    }
+    var pm = u.match(/(?:(?:PANTONE|潘通)\s*)?(?:SOLID\s*COATED\s*)?([A-Z]*\s*\d{3,4})\s*[CU]?\b/);
+    if (pm) {
+      var code = pm[1].replace(/\s+/g, '');
+      var key = /[A-Z]$/.test(code) ? code : code + 'C';
+      if (PANTONE_HEX[key]) return PANTONE_HEX[key];
+    }
+    return null;
+  }
+  function colorStyle(name, ref) {
+    var refHex = colorFromRef(ref);
+    if (refHex) return 'background:' + refHex;
     var n = String(name || '');
     if (n.indexOf('透') >= 0) {
       return 'background:repeating-linear-gradient(45deg,#E6E2D6 0 3px,#CBD8D1 3px 6px)';
@@ -2999,7 +3089,7 @@ function outOrderedBalls(arr, prog) {
     var meta = wbsProjectMeta(proj.name);
     var riskN = stat.tasks.filter(taskRisk).length;
 
-    var h = '<div class="page-head"><div><h2>项目 WBS 月度任务清单</h2><p>按阶段拆解到月，勾选完成情况可临时标记（保存在本浏览器），并自动刷新完成率。</p></div><div class="head-meta"><div><span>WBS 项目</span><b>' + D.wbs.length + '</b></div><div><span>任务总数</span><b>' + D.wbs.reduce(function (n, w) { return n + flattenWbs(w).length; }, 0) + '</b></div></div></div>';
+    var h = '<div class="page-head"><div><h2>项目 WBS 月度任务清单</h2></div><div class="head-meta"><div><span>WBS 项目</span><b>' + D.wbs.length + '</b></div><div><span>任务总数</span><b>' + D.wbs.reduce(function (n, w) { return n + flattenWbs(w).length; }, 0) + '</b></div></div></div>';
 
     h += '<div class="wbs-layout">';
 
@@ -4098,7 +4188,7 @@ function poolAddRowHtml() {
     return '<div class="batch-row color-batch-row">' +
       '<label>SPU *<input data-caf="spu" placeholder="如 PLA-Basic"></label>' +
       '<label>颜色名 *<input data-caf="color" placeholder="如 深灰"></label>' +
-      '<label>颜色参考<input data-caf="ref" placeholder="如 拓竹深灰实物样品"></label>' +
+      '<label>颜色参考<input data-caf="ref" placeholder="如 PANTONE 186C / #C8102E"></label>' +
       '<label>项目类型<select data-caf="ctype">' + colorTypeOpts('') + '</select></label>' +
       '<label>需求部门<select data-caf="dept">' + colorDeptOpts('') + '</select></label>' +
       '<label>期望交付时间<input type="date" data-caf="due"></label>' +
@@ -4164,7 +4254,7 @@ function poolAddRowHtml() {
     var h = '<form id="colorEditForm" class="form-grid">';
     h += '<label>SPU *<input name="spu" required value="' + esc(c.spu || '') + '"></label>';
     h += '<label>颜色名 *<input name="color" required value="' + esc(c.color || '') + '"></label>';
-    h += '<label class="full">颜色参考<input name="ref" value="' + esc(c.ref || '') + '"></label>';
+    h += '<label class="full">颜色参考（支持 PANTONE 色号 / HEX）<input name="ref" placeholder="如 PANTONE 186C 或 #C8102E" value="' + esc(c.ref || '') + '"></label>';
     h += '<label>项目类型<select name="ctype">' + colorTypeOpts(c.ctype) + '</select></label>';
     h += '<label>需求部门<select name="dept">' + colorDeptOpts(c.dept) + '</select></label>';
     h += '<label>状态<select name="status">' + colorStatusOpts(st) + '</select></label>';
@@ -4310,18 +4400,43 @@ function poolAddRowHtml() {
     var c = D.colors.filter(function (x) { return x.id === id; })[0];
     if (!c) return;
     var s = colorStatus(c);
-    var cyc = c.request && c.finish ? diffDays(c.request, c.finish) : null;
-    var h = '<h3><span class="swatch" style="width:22px;height:22px;vertical-align:-3px;' + colorStyle(c.color) + '"></span> ' + esc(c.spu) + ' · ' + esc(c.color) + '</h3><div class="drawer-tags">' + colorStatusChip(s) + tag(c.ctype, 'plain') + tag(c.dept, 'gray') + '</div>';
-    h += '<div class="drawer-section"><div class="ds-title">需求信息</div><dl class="kv">';
-    h += '<dt>需求提交</dt><dd>' + fmt(c.request) + '</dd>';
-    h += '<dt>期望交付</dt><dd>' + fmt(c.due) + '</dd>';
-    h += '<dt>试色类型</dt><dd>' + esc(c.trial || '—') + '</dd>';
-    h += '<dt>完成时间</dt><dd>' + fmt(c.finish) + (cyc != null ? ' <span class="faint">（周期 ' + cyc + ' 天）</span>' : '') + '</dd>';
-    h += '<dt>颜色参考</dt><dd>' + esc(c.ref || '—') + '</dd>';
-    h += '<dt>项目类型</dt><dd>' + esc(c.ctype) + '</dd>';
-    h += '</dl></div>';
-    if (c.note) h += '<div class="drawer-section"><div class="ds-title">备注</div><div class="note-box">' + esc(c.note) + '</div></div>';
+    var h = '<h3><span class="swatch" style="width:22px;height:22px;vertical-align:-3px;' + colorStyle(c.color, c.ref) + '"></span> ' + esc(c.spu) + ' · ' + esc(c.color) + '</h3><div class="drawer-tags">' + colorStatusChip(s) + tag(c.ctype, 'plain') + tag(c.dept, 'gray') + '</div>';
+    h += '<form id="colorDrawerForm" class="form-grid">';
+    h += '<label>SPU *<input name="spu" required value="' + esc(c.spu || '') + '"></label>';
+    h += '<label>颜色名 *<input name="color" required value="' + esc(c.color || '') + '"></label>';
+    h += '<label class="full">颜色参考（支持 PANTONE 色号 / HEX）<input name="ref" placeholder="如 PANTONE 186C 或 #C8102E" value="' + esc(c.ref || '') + '"></label>';
+    h += '<label>项目类型<select name="ctype">' + colorTypeOpts(c.ctype) + '</select></label>';
+    h += '<label>需求部门<select name="dept">' + colorDeptOpts(c.dept) + '</select></label>';
+    h += '<label>状态<select name="status">' + colorStatusOpts(s) + '</select></label>';
+    h += '<label>期望交付<input type="date" name="due" value="' + esc(c.due || '') + '"></label>';
+    h += '<label>需求提交<input type="date" name="request" value="' + esc(c.request || '') + '"></label>';
+    h += '<label>试色方式<input name="trial" value="' + esc(c.trial || '') + '"></label>';
+    h += '<label>完成时间<input type="date" name="finish" value="' + esc(c.finish || '') + '"></label>';
+    h += '<label class="full">备注<input name="note" value="' + esc(c.note || '') + '"></label>';
+    h += '<div class="form-actions"><button type="button" class="btn" data-act="close-drawer">关闭</button><button type="submit" class="btn primary">保存需求信息</button></div>';
+    h += '</form>';
     openDrawer('COLOR REQUEST', h);
+    $('#colorDrawerForm').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var el = this.elements;
+      var spu = el['spu'].value.trim(), color = el['color'].value.trim();
+      if (!spu) { toast('请输入 SPU'); el['spu'].focus(); return; }
+      if (!color) { toast('请输入颜色名'); el['color'].focus(); return; }
+      var patch = {
+        spu: spu, color: color, ref: el['ref'].value.trim(),
+        ctype: el['ctype'].value, dept: el['dept'].value,
+        status: el['status'].value, due: el['due'].value || null,
+        request: el['request'].value || null, trial: el['trial'].value.trim(),
+        finish: el['finish'].value || null, note: el['note'].value.trim()
+      };
+      Object.assign(c, patch);
+      APP.colorPatches[id] = Object.assign({}, APP.colorPatches[id] || {}, patch);
+      appSave();
+      closeDrawer();
+      render();
+      openColor(id);
+      toast('需求信息已更新');
+    });
   }
 
   /* ---------------- 搜索 ---------------- */
