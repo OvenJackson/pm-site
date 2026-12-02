@@ -1240,7 +1240,7 @@
     D.wbs.forEach(function (w) { allTasks = allTasks.concat(flattenWbs(w).map(taskEff)); });
     var wbsDone = allTasks.filter(function (t) { return t.done === '已完成'; }).length;
     var wbsLate = allTasks.filter(function (t) { return t.late; }).length;
-    var colorDoing = D.colors.filter(function (c) { return c.done !== '已完成' && ['未启动', '取消'].indexOf(colorStatus(c)) < 0; });
+    var colorDoing = D.colors.filter(function (c) { return c.done !== '已完成' && ['未开展', '取消'].indexOf(colorStatus(c)) < 0; });
     var outDoing = D.outsourcing.filter(function (o) { return o.progress !== '完成引进' && o.progress !== '不引进'; });
     return {
       poolActive: poolActive, poolDone: poolDone, keyActive: keyActive, keyRisk: keyRisk,
@@ -1747,7 +1747,7 @@ function renderOverviewCalendar() {
 
     var colorDone = D.colors.filter(function (x) { return x.done === '已完成'; }).length;
     var colorDoing = D.colors.filter(function (x) { return x.done !== '已完成' && colorStatus(x) === '正常'; }).length;
-    var colorPaused = D.colors.filter(function (x) { return x.done !== '已完成' && colorStatus(x) === '未启动'; }).length;
+    var colorPaused = D.colors.filter(function (x) { return x.done !== '已完成' && colorStatus(x) === '未开展'; }).length;
     var colorOff = D.colors.length - colorDone - colorDoing - colorPaused;
     var colorPct = pct(colorDone, D.colors.length);
     var colorDoingPct = pct(colorDone + colorDoing, D.colors.length);
@@ -2883,15 +2883,15 @@ function outOrderedBalls(arr, prog) {
     return h;
   }
 
-  var COLOR_STATUSES = ['延期', '延期风险', '正常', '取消', '未启动'];
+  var COLOR_STATUSES = ['延期', '延期风险', '正常', '取消', '未开展'];
   function colorStatus(c) {
     if (COLOR_STATUSES.indexOf(c.status) >= 0) return c.status;
-    if (c.status === '暂停') return '未启动';
+    if (c.status === '未启动' || c.status === '暂停') return '未开展';
     var s = poolState({ status: c.status, done: c.done, plan: c.due });
-    return s === 'delay' ? '延期' : s === 'risk' ? '延期风险' : s === 'cancel' ? '取消' : (s === 'planned' || s === 'paused') ? '未启动' : '正常';
+    return s === 'delay' ? '延期' : s === 'risk' ? '延期风险' : s === 'cancel' ? '取消' : (s === 'planned' || s === 'paused') ? '未开展' : '正常';
   }
   function colorStatusChip(status) {
-    var cls = status === '延期' ? 'delay' : status === '延期风险' ? 'risk' : status === '取消' ? 'cancel' : status === '未启动' ? 'planned' : 'done';
+    var cls = status === '延期' ? 'delay' : status === '延期风险' ? 'risk' : status === '取消' ? 'cancel' : status === '未开展' ? 'planned' : 'done';
     return chip(cls, status);
   }
   function viewColor() {
@@ -2925,15 +2925,16 @@ function outOrderedBalls(arr, prog) {
     list.sort(function (a, b) { return sortCompare(colorSortVal(a, st.col), colorSortVal(b, st.col), st.dir || 1); });
     var done = D.colors.filter(function (c) { return c.done === '已完成'; }).length;
     var doing = D.colors.filter(function (c) { return c.done !== '已完成' && c.status === '正常'; }).length;
-    var paused = D.colors.filter(function (c) { return colorStatus(c) === '未启动'; }).length;
+    var paused = D.colors.filter(function (c) { return colorStatus(c) === '未开展'; }).length;
 
-    var h = '<div class="page-head"><div><h2>产品配色需求与交付</h2></div><div class="head-meta"><div><span>需求总数</span><b>' + D.colors.length + '</b></div><div><span>已完成</span><b>' + done + '</b></div><div><span>平均周期</span><b>' + avgColorCycle() + ' 天</b></div></div></div>';
+    var h = '';
 
-    h += '<div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))">';
+    h += '<div class="kpis" style="grid-template-columns:repeat(5,minmax(0,1fr))">';
     h += kpi('配色需求', D.colors.length, '条', 'info', '01', '覆盖 ' + spus.length + ' 个 SPU');
     h += kpi('已完成', done, '条', 'ok', '02', '完成率 ' + pct(done, D.colors.length) + '%');
     h += kpi('进行中', doing, '条', 'warm', '03', '正常推进中的需求');
-    h += kpi('未启动', paused, '条', 'mute', '04', '尚未启动的配色需求');
+    h += kpi('延期未完成', paused, '条', 'mute', '04', '尚未完成的延期配色需求');
+    h += kpi('平均周期', avgColorCycle(), '天', 'info', '05', '已完成配色需求平均周期');
     h += '</div>';
 
     h += '<div class="toolbar"><div class="field no-caret"><input id="color-q" type="search" placeholder="搜索 SPU / 颜色 / 参考" value="' + esc(st.q) + '"></div>';
@@ -4234,7 +4235,7 @@ function poolAddRowHtml() {
       if (bad) { bad.focus(); toast('SPU 和颜色名为必填项'); return; }
       items.forEach(function (d) {
         var c = {
-          id: uid('c'), request: TODAY, status: '未启动', done: '未完成',
+          id: uid('c'), request: TODAY, status: '未开展', done: '未完成',
           dept: d.dept, spu: d.spu, ctype: d.ctype, color: d.color, ref: d.ref,
           due: d.due, trial: '', finish: null, note: ''
         };
@@ -4336,7 +4337,7 @@ function poolAddRowHtml() {
     var items = dataRows.map(function (r) {
       var get = function (k) { var ix = idx[k]; return ix >= 0 ? String(r[ix] == null ? '' : r[ix]).trim() : ''; };
       var status = get('status');
-      if (COLOR_STATUSES.indexOf(status) < 0) status = '未启动';
+      if (COLOR_STATUSES.indexOf(status) < 0) status = '未开展';
       return { spu: get('spu'), color: get('color'), ref: get('ref'), ctype: get('ctype'), dept: get('dept'), due: normImportDate(get('due')), status: status, note: get('note') };
     }).filter(function (x) { return x.spu || x.color; });
     if (!items.length) { toast('未识别到 SPU 或颜色名，请确认文件表头'); return; }
@@ -4364,7 +4365,7 @@ function poolAddRowHtml() {
     $$('#modalBody [data-color-imp-save]').forEach(function (b) { b.addEventListener('click', saveColorImported); });
   }
   function downloadColorTemplate() {
-    var csv = '\uFEFFSPU,颜色名,颜色参考,项目类型,需求部门,期望交付时间,状态,备注\nPLA-Basic,深灰,拓竹深灰实物样品,标准品新增色,产品部,2027-03-31,未启动,示例\n';
+    var csv = '\uFEFFSPU,颜色名,颜色参考,项目类型,需求部门,期望交付时间,状态,备注\nPLA-Basic,深灰,拓竹深灰实物样品,标准品新增色,产品部,2027-03-31,未开展,示例\n';
     var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = '批量导入配色模板.csv'; a.click();
@@ -4380,7 +4381,7 @@ function poolAddRowHtml() {
       if (!spu || !color) { skipped++; return; }
       if (D.colors.some(function (x) { return x.spu === spu && x.color === color; })) { skipped++; return; }
       var status = fv('status');
-      if (COLOR_STATUSES.indexOf(status) < 0) status = '未启动';
+      if (COLOR_STATUSES.indexOf(status) < 0) status = '未开展';
       var c = {
         id: uid('c'), request: TODAY, status: status, done: '未完成',
         dept: fv('dept') || '产品部', spu: spu, ctype: fv('ctype') || '标准品新增色',
