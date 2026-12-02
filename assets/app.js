@@ -3939,18 +3939,37 @@ function poolAddRowHtml() {
     });
   }
 
+  function wbsOverrideActual(name, seq, w) {
+    var ov = OV.wbs || {};
+    var wants = [normalize(name || '')];
+    if (w) wants.push(normalize(w.name || ''));
+    var suffix = '|' + seq;
+    var keys = Object.keys(ov);
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i];
+      if (key.slice(-suffix.length) !== suffix) continue;
+      var prefix = key.slice(0, -suffix.length);
+      if (wants.indexOf(normalize(prefix)) < 0) continue;
+      var entry = ov[key];
+      if (entry && entry.actual) return entry.actual;
+    }
+    return null;
+  }
+
   function projectWbsInfo(name) {
     var w = wbsFor(name);
-    if (!w) return { w: null, firstStart: null, kickActual: null, pilotActual: null };
+    if (!w) return { w: null, firstStart: null, kickActual: null, kickEnd: null, pilotActual: null, pilotEnd: null, pilotDone: false };
     var tasks = flattenWbs(w).map(taskEff);
     var first = tasks.filter(function (t) { return t.start; }).sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); })[0];
     var kick = tasks.filter(function (t) { return t.name.indexOf('项目立项') >= 0 || t.seq === '2.6'; })[0];
     var pilot = tasks.filter(function (t) { return t.name.indexOf('中试技术评审') >= 0 || t.seq === '4.2'; })[0];
+    var kickActual = (kick ? (kick.actual || null) : null) || wbsOverrideActual(name, '2.6', w);
+    var pilotActual = (pilot ? (pilot.actual || null) : null) || wbsOverrideActual(name, '4.2', w);
     return {
       w: w, firstStart: first ? first.start : null,
-      kickActual: kick ? (kick.actual || null) : null,
+      kickActual: kickActual,
       kickEnd: kick ? kick.end : null,
-      pilotActual: pilot ? (pilot.actual || null) : null,
+      pilotActual: pilotActual,
       pilotEnd: pilot ? pilot.end : null,
       pilotDone: !!(pilot && pilot.done === '已完成')
     };
@@ -3993,7 +4012,8 @@ function poolAddRowHtml() {
     }
     var longest = all.slice().sort(function (a, b) { return b.days - a.days || String(a.p.name).localeCompare(String(b.p.name), 'zh'); }).slice(0, 5);
     var shortest = all.slice().sort(function (a, b) { return a.days - b.days || String(a.p.name).localeCompare(String(b.p.name), 'zh'); }).slice(0, 5);
-    var h = '<div class="ds-title">产品开发周期最长 TOP5</div>' + productCycleTable(longest);
+    var h = all.length < 5 ? '<div class="drawer-edit-hint">当前仅有 ' + all.length + ' 个项目填写了实际中试评审时间，后续补充后会纳入 TOP5。</div>' : '';
+    h += '<div class="ds-title">产品开发周期最长 TOP5</div>' + productCycleTable(longest);
     h += '<div class="ds-title" style="margin-top:18px">产品开发周期最短 TOP5</div>' + productCycleTable(shortest);
     openModal('产品开发周期 TOP5', h);
     var modal = document.querySelector('.modal');
@@ -4009,9 +4029,7 @@ function poolAddRowHtml() {
   function projectPilotDate(p) {
     if (!p) return null;
     var info = projectWbsInfo(p.name);
-    if (info.pilotActual || p.pilotReview) return info.pilotActual || p.pilotReview;
-    if (info.pilotEnd && (info.pilotDone || p.done === '已完成' || info.pilotEnd <= TODAY)) return info.pilotEnd;
-    return null;
+    return info.pilotActual || p.pilotReview || null;
   }
 
   function allCycleProjects() {
