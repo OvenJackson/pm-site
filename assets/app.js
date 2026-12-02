@@ -1207,14 +1207,18 @@
     if (!n) return '';
     return '<span class="tag delta">' + n + '次延期</span>';
   }
-  function delayStatusChip(p) {
-    var n = delayRecordsOf(p).length;
-    if (!n || p.status === '取消') return '';
-    var label = n === 1 ? '延期' : n + '次延期';
+  function delayChipByCount(n, label) {
+    n = Math.max(1, +(n || 1));
     var light = Math.max(36, 86 - (n - 1) * 12);
     var fg = light < 68 ? '#fff' : '#9E1B22';
     var border = 'hsl(357 62% ' + Math.max(28, light - 10) + '%)';
     return '<span class="chip delay-depth" style="background:hsl(357 72% ' + light + '%);color:' + fg + ';border-color:' + border + '">' + esc(label) + '</span>';
+  }
+  function delayStatusChip(p) {
+    var n = delayRecordsOf(p).length;
+    if (!n || p.status === '取消') return '';
+    var label = n === 1 ? '延期' : n + '次延期';
+    return delayChipByCount(n, label);
   }
   function delayEditButton(p) {
     if (!p) return '';
@@ -1416,7 +1420,7 @@
         var days = e.view ? e.view.days : t.days;
         var isDone = t.done === '已完成';
         h += '<tr>';
-        h += '<td class="name">' + esc(e.k.name) + ' ' + displayStatusChip(e.k) + '</td><td class="num faint">' + esc(t.seq) + '</td><td class="t-name">' + (t.milestone ? '⭐ ' : '') + esc(t.name) + (e.view ? ' ' + chip('delay', e.view.seq + '次延期') : '') + '</td>';
+        h += '<td class="name">' + esc(e.k.name) + ' ' + displayStatusChip(e.k) + '</td><td class="num faint">' + esc(t.seq) + '</td><td class="t-name">' + (t.milestone ? '⭐ ' : '') + esc(t.name) + (e.view ? ' ' + delayChipByCount((delayRecordsOf(e.k).length || e.view.seq), e.view.seq + '次延期') : '') + '</td>';
         h += '<td class="muted" style="font-size:10.5px">' + esc(t.dept || '—') + '</td><td class="num">' + (days == null ? '—' : days) + '</td>';
         h += '<td class="num" style="font-size:10.5px">' + fmt(planStart) + '<span class="faint"> → </span>' + fmt(planEnd) + '</td>';
         h += '<td><input class="date-in" type="date" value="' + esc(t.actual || '') + '" data-wbsactual="' + esc(t.taskKey) + '" title="点击选择实际完成日期"></td>';
@@ -1565,7 +1569,7 @@ function renderOverviewCalendar() {
     var W = 760, H = 300, L = 30, R = 16, T = 20, B = 34, cw = W - L - R, ch = H - T - B;
     var maxC = Math.max(1, data.reduce(function (a, d) { return Math.max(a, d.planned, d.actual, d.onTime); }, 0));
     var step = cw / data.length;
-    var bars = '', pts = '', ptsOn = '', dots = '';
+    var bars = '', pts = '', ptsOn = '', dots = '', odots = '';
     for (var g = 0; g <= 2; g++) {
       var gy = T + ch - ch * g / 2;
       bars += '<line x1="' + L + '" y1="' + gy + '" x2="' + (W - R) + '" y2="' + gy + '" stroke="#EAE6DC"></line>';
@@ -1589,11 +1593,13 @@ function renderOverviewCalendar() {
       pts += (i ? ' ' : '') + (x + step / 2) + ',' + cy;
       ptsOn += (i ? ' ' : '') + (x + step / 2) + ',' + oy;
       dots += '<circle data-ovm="' + esc(rTip) + '" cx="' + (x + step / 2) + '" cy="' + cy + '" r="2.6" fill="#CA5010"><title>' + esc(rTip) + '</title></circle>';
+      odots += '<circle data-ovm="' + esc(oTip) + '" cx="' + (x + step / 2) + '" cy="' + oy + '" r="7" fill="transparent" pointer-events="all"><title>' + esc(oTip) + '</title></circle>' +
+        '<circle cx="' + (x + step / 2) + '" cy="' + oy + '" r="2.4" fill="#F2C811" pointer-events="none"></circle>';
       bars += '<text x="' + (x + step / 2) + '" y="' + (H - 8) + '" font-size="9.5" text-anchor="middle" fill="#4B4A47">' + d.label.slice(2) + '</text>';
     });
     var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="重点项目月度完成情况">' + bars +
       '<polyline points="' + ptsOn + '" fill="none" stroke="#F2C811" stroke-width="1.8" stroke-dasharray="5 4"></polyline>' +
-      '<polyline points="' + pts + '" fill="none" stroke="#CA5010" stroke-width="1.8"></polyline>' + dots +
+      '<polyline points="' + pts + '" fill="none" stroke="#CA5010" stroke-width="1.8"></polyline>' + dots + odots +
       '<text x="' + (L - 4) + '" y="' + (T + 4) + '" font-size="9.5" text-anchor="end" fill="#4B4A47">' + maxC + '</text>' +
       '<text x="' + (L - 4) + '" y="' + (T + ch) + '" font-size="9.5" text-anchor="end" fill="#4B4A47">0</text></svg>';
 
@@ -1618,31 +1624,63 @@ function renderOverviewCalendar() {
     return { months: months, typeMonth: typeMonth, list: list, count: count, names: names, colors: colors, total: list.length, label: label };
   }
 
+  var OV_TYPE_COLORS = {
+    '新产品开发': '#0078D4', '性能优化': '#8764B8', '原料替代': '#107C10',
+    '行业应用/大客户': '#CA5010', '配件': '#8A8886', '呆滞料处理': '#8E562E'
+  };
+  function ovTypeColor(t, i) {
+    return OV_TYPE_COLORS[t] || ['#0078D4', '#8764B8', '#107C10', '#CA5010', '#8A8886', '#00B7C3', '#8E562E'][i % 7];
+  }
+
   function renderOvTypePanel() {
     var d = ovTypeData();
-    var max = Math.max.apply(null, d.names.map(function (t) { return d.count[t]; }).concat([1]));
-    var rows = d.names.map(function (t, i) {
-      var n = d.count[t];
-      return '<div class="ov-type-row"><span class="ov-type-name">' + esc(t) + '</span><div class="ov-type-bar"><i style="width:' + Math.max(2, Math.round(n / max * 100)) + '%;background:' + d.colors[i % d.colors.length] + '"></i></div><b>' + n + '</b></div>';
-    }).join('') || '<div class="empty" style="padding:18px 0">暂无数据</div>';
-    var acc = 0, stops = [];
-    d.names.forEach(function (t, i) {
+    var acc = 0;
+    var segs = d.names.map(function (t, i) {
       var p = d.total ? d.count[t] / d.total * 100 : 0;
-      stops.push(d.colors[i % d.colors.length] + ' ' + acc + '% ' + (acc + p) + '%');
+      var pct = Math.round(p);
+      var seg = '<circle class="ov-donut-seg" cx="50" cy="50" r="40" fill="none" stroke="' + ovTypeColor(t, i) + '" stroke-width="16" pathLength="100" stroke-dasharray="' + p + ' ' + (100 - p) + '" stroke-dashoffset="' + (-acc) + '" transform="rotate(-90 50 50)" data-type="' + esc(t) + '" data-count="' + d.count[t] + '" data-pct="' + pct + '"><title>' + esc(t + ' · ' + d.count[t] + ' 项 · ' + pct + '%') + '</title></circle>';
       acc += p;
-    });
-    var legend = '';
-    d.names.forEach(function (t, i) {
+      return seg;
+    }).join('');
+    var donut = '<div class="ov-type-donut-box"><svg class="ov-type-donut-svg" viewBox="0 0 100 100" role="img" aria-label="项目类型占比"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--surface-2)" stroke-width="16"></circle>' + segs + '</svg><div class="ov-type-donut-center"><b>' + d.total + '</b><span>项目</span></div><div class="ov-type-donut-tip" id="ovTypeTip" hidden></div></div>';
+    var legend = d.names.map(function (t, i) {
       var p = d.total ? Math.round(d.count[t] / d.total * 100) : 0;
-      legend += '<div><i style="background:' + d.colors[i % d.colors.length] + '"></i><span>' + esc(t) + '</span><b>' + p + '%</b></div>';
-    });
+      return '<div><i style="background:' + ovTypeColor(t, i) + '"></i><span>' + esc(t) + '</span><b>' + d.count[t] + ' 项</b><em>' + p + '%</em></div>';
+    }).join('') || '<span class="faint" style="font-size:10px">暂无数据</span>';
     var opts = '<option value="">全部月份</option>' + d.months.map(function (m) {
       return '<option value="' + m.key + '"' + (d.typeMonth === m.key ? ' selected' : '') + '>' + m.label + '</option>';
     }).join('');
-    return '<div class="panel ov-type-panel"><div class="panel-head"><div class="ph-l"><h3>项目类型分布与占比</h3><span class="ph-sub">' + d.total + ' 个项目 · ' + d.label + '</span></div><div class="ov-month-filter"><label>月份</label><select id="ov-type-month">' + opts + '</select></div></div><div class="panel-body ov-type-combined"><div class="ov-type-block"><div class="ov-type-title"><b>项目类型分布</b><span>' + d.total + ' 个项目</span></div><div class="ov-type-bars">' + rows + '</div></div><div class="ov-type-block"><div class="ov-type-title"><b>项目类型占比</b><span>' + d.label + '</span></div><div class="ov-type-donut-wrap"><div class="ov-type-donut" style="background:conic-gradient(' + (stops.join(',') || '#EDEBE9 0 100%') + ')"><div><b>' + d.total + '</b><span>项目</span></div></div><div class="ov-type-legend">' + (legend || '<span class="faint" style="font-size:10px">暂无数据</span>') + '</div></div></div></div></div>';
+    return '<div class="panel ov-type-panel"><div class="panel-head"><div class="ph-l"><h3>项目类型占比</h3><span class="ph-sub">' + d.total + ' 个项目 · ' + d.label + '</span></div><div class="ov-month-filter"><label>月份</label><select id="ov-type-month">' + opts + '</select></div></div><div class="panel-body ov-type-share"><div class="ov-type-donut-wrap">' + donut + '<div class="ov-type-legend">' + legend + '</div></div></div></div>';
   }
 
-  function renderMonthlyWbsProgressPanel() {
+  function renderOwnerProjectsPanel() {
+    var d = ovTypeData();
+    var owners = {};
+    d.list.forEach(function (k) {
+      var name = k.owner || '未指派';
+      var o = owners[name] || (owners[name] = { total: 0, types: {} });
+      o.total++;
+      var t = k.type || '未分类';
+      o.types[t] = (o.types[t] || 0) + 1;
+    });
+    var rows = Object.keys(owners).map(function (name) {
+      return { name: name, total: owners[name].total, types: owners[name].types };
+    }).sort(function (a, b) {
+      return b.total - a.total || a.name.localeCompare(b.name, 'zh');
+    });
+    var max = Math.max.apply(null, rows.map(function (r) { return r.total; }).concat([1]));
+    var body = rows.map(function (r) {
+      var typeNames = Object.keys(r.types).sort(function (a, b) { return r.types[b] - r.types[a] || a.localeCompare(b, 'zh'); });
+      var segments = typeNames.map(function (t, i) {
+        return '<i style="width:' + (r.types[t] / max * 100) + '%;background:' + ovTypeColor(t, i) + '" title="' + esc(t + ' · ' + r.types[t] + ' 项') + '"></i>';
+      }).join('');
+      var meta = typeNames.map(function (t) { return esc(t) + ' ' + r.types[t]; }).join(' · ');
+      return '<div class="ov-owner-row"><div class="ov-owner-top"><span>' + esc(r.name) + '</span><b>' + r.total + ' 项</b></div><div class="ov-owner-bar">' + segments + '</div><div class="ov-owner-meta" title="' + meta + '">' + meta + '</div></div>';
+    }).join('') || '<div class="empty" style="padding:16px 0">暂无数据</div>';
+    return '<div class="panel ov-owner-panel"><div class="panel-head"><div class="ph-l"><h3>项目负责人项目数量</h3><span class="ph-sub">' + d.label + ' · ' + d.total + ' 个项目</span></div></div><div class="panel-body"><div class="ov-owner-list">' + body + '</div></div></div>';
+  }
+
+    function renderMonthlyWbsProgressPanel() {
     var months = D.meta.months || [];
     if (!months.length) return '';
     var cur = currentMonthKey();
@@ -1808,7 +1846,7 @@ function renderOverviewCalendar() {
     h += kpi('本月重点关注', keyMonth, '项', 'mute', '05', '本月 WBS 任务 ' + monthTasks.length + ' 条', 'goto-key', '', 'current');
     h += '</div>';
 
-    h += '<div class="ov-month-row">' + renderOvMonthPanel() + '<div class="ov-type-col">' + renderOvTypePanel() + '</div></div>';
+    h += '<div class="ov-month-row">' + renderOvMonthPanel() + '<div class="ov-type-col">' + renderOvTypePanel() + renderOwnerProjectsPanel() + '</div></div>';
     h += '<div class="ov-top-row">' + renderOverviewCalendar() + '<div class="ov-right-col">' + renderOverviewMapPanel() + renderMonthlyWbsProgressPanel() + '</div></div>';
     h += '<div class="grid-2">';
     h += '<div class="panel"><div class="panel-head"><div class="ph-l"><h3>重点项目推进</h3><span class="ph-sub">仅展示未完成 · 共 ' + keyList.length + ' 项 · 滚动查看全部</span></div><button class="panel-link" data-nav="key">全部重点项目 →</button></div><div class="panel-body tight"><div class="key-scroll">';
@@ -4336,6 +4374,17 @@ function poolAddRowHtml() {
         state.overview.typeMonth = this.value;
         render();
         window.scrollTo(0, y);
+      });
+      var ovTypeTip = $('#ovTypeTip');
+      $$('.ov-donut-seg').forEach(function (seg) {
+        seg.addEventListener('mouseenter', function () {
+          if (!ovTypeTip) return;
+          ovTypeTip.textContent = seg.getAttribute('data-type') + ' · ' + seg.getAttribute('data-count') + ' 项 · ' + seg.getAttribute('data-pct') + '%';
+          ovTypeTip.hidden = false;
+        });
+        seg.addEventListener('mouseleave', function () {
+          if (ovTypeTip) ovTypeTip.hidden = true;
+        });
       });
       var ovWbsMonth = $('#ov-wbs-month');
       if (ovWbsMonth) ovWbsMonth.addEventListener('change', function () {
