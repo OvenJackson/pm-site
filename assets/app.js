@@ -1770,6 +1770,7 @@ function renderOverviewCalendar() {
     var keyMonth = D.keyProjects.filter(function (k) {
       return k.done !== '已完成' && k.status !== '取消' && k.plan && k.plan.slice(0, 7) === curM;
     }).length;
+    var pcycle = productCycleStats(allCycleProjects());
 
     var risks = collectRisks();
     var keyRisks = risks.filter(function (r) { return r.kind === '重点'; });
@@ -1854,7 +1855,7 @@ function renderOverviewCalendar() {
     h += kpi('延期风险项目总数', keyWindow, '项', 'ok', '03', '7 天内到期 ' + keyWindow + ' 项', 'goto-key', 'risk', '');
     h += kpi('已延期项目总数', keyDelayed, '项', 'warn', '04', '占重点项目 ' + pct(keyDelayed, keyTotal) + '%', 'goto-key', 'delay', '');
     h += kpi('本月重点关注', keyMonth, '项', 'mute', '05', '本月 WBS 任务 ' + monthTasks.length + ' 条', 'goto-key', '', 'current');
-    h += kpi('平均周期', avgProjectCycle(D.keyProjects), '天', 'info', '06', '已完成项目平均完成周期');
+    h += kpi('平均开发周期', pcycle.avg, '天', 'info', '06', '最长 ' + (pcycle.max == null ? '—' : pcycle.max + ' 天') + ' · 最短 ' + (pcycle.min == null ? '—' : pcycle.min + ' 天'), 'open-product-cycle');
     h += '</div>';
 
     h += '<div class="ov-month-row">' + renderOvMonthPanel() + '<div class="ov-type-col">' + renderOvTypePanel() + '</div></div>';
@@ -2033,7 +2034,7 @@ function renderOverviewCalendar() {
 
     var h = '<div class="page-head"><div><h2>26—27 年重点项目规划</h2>';
     h += '</div>';
-    h += '<div class="head-meta"><div><span>重点项目</span><b>' + D.keyProjects.length + '</b></div><div><span>未完成</span><b>' + keyOpen + '</b></div><div><span>延期与风险</span><b>' + keyRiskN + '</b></div><div><span>平均周期</span><b>' + avgProjectCycle(D.keyProjects) + ' 天</b></div></div></div>';
+    h += '<div class="head-meta"><div><span>重点项目</span><b>' + D.keyProjects.length + '</b></div><div><span>未完成</span><b>' + keyOpen + '</b></div><div><span>延期与风险</span><b>' + keyRiskN + '</b></div><div><span>平均开发周期</span><b>' + productCycleStats(D.keyProjects).avg + ' 天</b></div></div></div>';
 
     h += '<div class="map-toolbar">';
     h += '<div class="field no-caret"><input id="map-q" type="search" placeholder="搜索项目 / 负责人" value="' + esc(st.q) + '"></div>';
@@ -2472,7 +2473,7 @@ function renderOverviewCalendar() {
     var stat = { done: 0, delay: 0, active: 0, paused: 0, planned: 0, cancel: 0 };
     D.pool.forEach(function (p) { stat[poolState(p)] = (stat[poolState(p)] || 0) + 1; });
 
-    var h = '<div class="page-head"><div><h2>26—27 年全部项目规划</h2><p>覆盖新产品开发、性能优化、原料替代、行业应用、配件与呆滞料处理。</p></div><div class="head-meta"><div><span>项目总数</span><b>' + D.pool.length + '</b></div><div><span>已完成</span><b>' + stat.done + '</b></div><div><span>延期</span><b>' + stat.delay + '</b></div><div><span>平均周期</span><b>' + avgProjectCycle(D.pool) + ' 天</b></div></div></div>';
+    var h = '<div class="page-head"><div><h2>26—27 年全部项目规划</h2><p>覆盖新产品开发、性能优化、原料替代、行业应用、配件与呆滞料处理。</p></div><div class="head-meta"><div><span>项目总数</span><b>' + D.pool.length + '</b></div><div><span>已完成</span><b>' + stat.done + '</b></div><div><span>延期</span><b>' + stat.delay + '</b></div><div><span>平均开发周期</span><b>' + productCycleStats(D.pool).avg + ' 天</b></div></div></div>';
 
     h += '<div class="toolbar">';
     h += '<div class="field no-caret"><input id="pool-q" type="search" placeholder="搜索产品 / 负责人 / 备注" value="' + esc(st.q) + '"></div>';
@@ -2489,7 +2490,7 @@ function renderOverviewCalendar() {
     h += '</div>';
 
     h += '<div class="panel"><div class="panel-body flush"><div class="table-scroll"><table class="tbl"><thead><tr>';
-    h += sortTh('pool', 'name', '产品 / 项目') + sortTh('pool', 'type', '类型') + sortTh('pool', 'owner', '负责人') + sortTh('pool', 'priority', '优先级') + sortTh('pool', 'phase', '阶段') + sortTh('pool', 'started', '项目启动') + sortTh('pool', 'plan', '计划完成') + sortTh('pool', 'founded', '立项时间') + sortTh('pool', 'pilot', '中试评审时间') + sortTh('pool', 'actual', '实际完成时间') + sortTh('pool', 'left', '剩余 / 周期') + sortTh('pool', 'devcycle', '产品开发周期') + sortTh('pool', 'status', '状态') + sortTh('pool', 'done', '完成情况') + sortTh('pool', 'note', '备注') + '<th>操作</th>';
+    h += sortTh('pool', 'name', '产品 / 项目') + sortTh('pool', 'type', '类型') + sortTh('pool', 'owner', '负责人') + sortTh('pool', 'priority', '优先级') + sortTh('pool', 'started', '项目启动') + sortTh('pool', 'plan', '计划完成') + sortTh('pool', 'founded', '立项时间') + sortTh('pool', 'pilot', '中试评审时间') + sortTh('pool', 'actual', '实际完成时间') + sortTh('pool', 'left', '剩余 / 周期') + sortTh('pool', 'devcycle', '产品开发周期') + sortTh('pool', 'status', '状态') + sortTh('pool', 'done', '完成情况') + sortTh('pool', 'note', '备注') + '<th>操作</th>';
     h += '</tr></thead><tbody>';
     list.forEach(function (x) {
       var p = x.p;
@@ -2499,7 +2500,6 @@ function renderOverviewCalendar() {
       h += '<td class="nowrap">' + typeTag(p.type) + '</td>';
       h += '<td class="nowrap">' + personTag(p.owner) + '</td>';
       h += '<td>' + (p.priority ? tag(p.priority, p.priority === 'P0' ? 'rust' : p.priority === 'P1' ? 'amber' : 'gray') : '<span class="faint">—</span>') + '</td>';
-      h += '<td class="nowrap muted">' + esc(p.phase || '—') + '</td>';
       var pinfo = projectWbsInfo(p.name);
       var pStart = pinfo.firstStart || p.started;
       var pFound = projectKickDate(p);
@@ -2511,14 +2511,14 @@ function renderOverviewCalendar() {
       h += '<td class="num">' + fmt(pPilot) + '</td>';
       h += '<td class="num">' + fmt(p.actual) + '</td>';
       h += '<td>' + leftHTML(p) + '</td>';
-      h += '<td class="num">' + (p.done === '已完成' && devCycle != null ? devCycle + ' 天' : '—') + '</td>';
+      h += '<td class="num">' + (devCycle != null ? devCycle + ' 天' : '—') + '</td>';
       h += '<td>' + displayStatusChip(p) + '</td>';
       h += '<td class="nowrap">' + doneTag(p.done) + '</td>';
       h += '<td class="ellip" title="' + esc(p.note) + '">' + esc(p.note || '—') + '</td>';
       h += '<td><div class="row-actions"><button data-act="edit-pool" data-id="' + p.id + '">编辑</button><button data-act="del-pool" data-id="' + p.id + '">删除</button></div></td>';
       h += '</tr>';
     });
-    if (!list.length) h += '<tr><td colspan="16"><div class="empty"><b>没有匹配的项目</b>调整筛选条件试试</div></td></tr>';
+    if (!list.length) h += '<tr><td colspan="15"><div class="empty"><b>没有匹配的项目</b>调整筛选条件试试</div></td></tr>';
     h += '</tbody></table></div></div></div>';
     return h;
   }
@@ -2590,7 +2590,7 @@ function renderOverviewCalendar() {
     var riskN = D.keyProjects.filter(function (k) { return displayStatus(k).key === 'risk'; }).length;
     var delayN = D.keyProjects.filter(function (k) { return displayStatus(k).key === 'delay'; }).length;
 
-    var h = '<div class="page-head"><div><h2>确认开展的重点监控项目</h2><p>与 WBS 拆解联动，显示任务完成率、下一任务与关键节点。</p></div><div class="head-meta"><div><span>重点项目</span><b>' + D.keyProjects.length + '</b></div><div><span>未完成</span><b>' + keyOpenN + '</b></div><div><span>延期风险</span><b>' + riskN + '</b></div><div><span>延期</span><b>' + delayN + '</b></div><div><span>平均周期</span><b>' + avgProjectCycle(D.keyProjects) + ' 天</b></div></div></div>';
+    var h = '<div class="page-head"><div><h2>确认开展的重点监控项目</h2><p>与 WBS 拆解联动，显示任务完成率、下一任务与关键节点。</p></div><div class="head-meta"><div><span>重点项目</span><b>' + D.keyProjects.length + '</b></div><div><span>未完成</span><b>' + keyOpenN + '</b></div><div><span>延期风险</span><b>' + riskN + '</b></div><div><span>延期</span><b>' + delayN + '</b></div><div><span>平均开发周期</span><b>' + productCycleStats(D.keyProjects).avg + ' 天</b></div></div></div>';
 
     h += '<div class="toolbar">';
     h += '<div class="field no-caret"><input id="key-q" type="search" placeholder="搜索项目 / 负责人" value="' + esc(st.q) + '"></div>';
@@ -3949,28 +3949,93 @@ function poolAddRowHtml() {
     return {
       w: w, firstStart: first ? first.start : null,
       kickActual: kick ? (kick.actual || null) : null,
-      pilotActual: pilot ? (pilot.actual || null) : null
+      kickEnd: kick ? kick.end : null,
+      pilotActual: pilot ? (pilot.actual || null) : null,
+      pilotEnd: pilot ? pilot.end : null,
+      pilotDone: !!(pilot && pilot.done === '已完成')
     };
+  }
+
+  function productCycleTable(items) {
+    var h = '<div class="table-scroll"><table class="tbl pool-cycle-tbl"><thead><tr>';
+    h += '<th>产品 / 项目</th><th>类型</th><th>负责人</th><th>优先级</th><th>项目启动</th><th>计划完成</th><th>立项时间</th><th>中试评审时间</th><th>实际完成时间</th><th>剩余 / 周期</th><th>产品开发周期</th><th>状态</th><th>完成情况</th><th>备注</th>';
+    h += '</tr></thead><tbody>';
+    if (!items.length) h += '<tr><td colspan="14"><div class="empty">暂无产品开发周期数据</div></td></tr>';
+    items.forEach(function (x) {
+      var p = x.p, info = projectWbsInfo(p.name), isKey = p.isKey || D.keyProjects.some(function (k) { return k.name === p.name; });
+      h += '<tr>';
+      h += '<td class="name">' + (isKey ? '<span class="key-star">⭐</span>' : '') + delayName(p.name, p) + '</td>';
+      h += '<td class="nowrap">' + typeTag(p.type) + '</td>';
+      h += '<td class="nowrap">' + personTag(p.owner) + '</td>';
+      h += '<td>' + (p.priority ? tag(p.priority, p.priority === 'P0' ? 'rust' : p.priority === 'P1' ? 'amber' : 'gray') : '<span class="faint">—</span>') + '</td>';
+      h += '<td class="num">' + fmt(info.firstStart || p.started) + '</td>';
+      h += '<td class="num plan-cell">' + planRange(p) + '</td>';
+      h += '<td class="num">' + fmt(projectKickDate(p)) + '</td>';
+      h += '<td class="num">' + fmt(projectPilotDate(p)) + '</td>';
+      h += '<td class="num">' + fmt(p.actual) + '</td>';
+      h += '<td>' + leftHTML(p) + '</td>';
+      h += '<td class="num"><b>' + x.days + ' 天</b></td>';
+      h += '<td>' + displayStatusChip(p) + '</td>';
+      h += '<td class="nowrap">' + doneTag(p.done) + '</td>';
+      h += '<td class="ellip" title="' + esc(p.note) + '">' + esc(p.note || '—') + '</td>';
+      h += '</tr>';
+    });
+    h += '</tbody></table></div>';
+    return h;
+  }
+
+  function openProductCycleModal() {
+    var stats = productCycleStats(allCycleProjects());
+    var all = stats.list;
+    if (!all.length) {
+      openModal('产品开发周期 TOP5', '<div class="empty"><b>暂无产品开发周期数据</b><br>完成中试技术评审并填写中试评审时间后会显示</div>');
+      return;
+    }
+    var longest = all.slice().sort(function (a, b) { return b.days - a.days || String(a.p.name).localeCompare(String(b.p.name), 'zh'); }).slice(0, 5);
+    var shortest = all.slice().sort(function (a, b) { return a.days - b.days || String(a.p.name).localeCompare(String(b.p.name), 'zh'); }).slice(0, 5);
+    var h = '<div class="ds-title">产品开发周期最长 TOP5</div>' + productCycleTable(longest);
+    h += '<div class="ds-title" style="margin-top:18px">产品开发周期最短 TOP5</div>' + productCycleTable(shortest);
+    openModal('产品开发周期 TOP5', h);
+    var modal = document.querySelector('.modal');
+    if (modal) modal.classList.add('wide');
   }
 
   function projectKickDate(p) {
     if (!p) return null;
     var info = projectWbsInfo(p.name);
-    return info.kickActual || p.founded || null;
+    return info.kickActual || p.founded || p.started || info.kickEnd || null;
   }
 
   function projectPilotDate(p) {
     if (!p) return null;
     var info = projectWbsInfo(p.name);
-    return info.pilotActual || p.pilotReview || null;
+    if (info.pilotActual || p.pilotReview) return info.pilotActual || p.pilotReview;
+    if (info.pilotEnd && (info.pilotDone || p.done === '已完成' || info.pilotEnd <= TODAY)) return info.pilotEnd;
+    return null;
+  }
+
+  function allCycleProjects() {
+    var seen = {}, out = [];
+    (D.pool || []).forEach(function (p) { if (!seen[p.name]) { seen[p.name] = true; out.push(p); } });
+    (D.keyProjects || []).forEach(function (k) { if (!seen[k.name]) { seen[k.name] = true; out.push(k); } });
+    return out;
   }
 
   function productDevCycle(p) {
-    if (!p || p.done !== '已完成') return null;
+    if (!p) return null;
     var start = projectKickDate(p), end = projectPilotDate(p);
     if (!start || !end) return null;
     var d = diffDays(start, end);
     return d != null && d >= 0 ? d : null;
+  }
+
+  function productCycleStats(list) {
+    var arr = (list || []).map(function (p) { return { p: p, days: productDevCycle(p) }; })
+      .filter(function (x) { return x.days != null; })
+      .sort(function (a, b) { return b.days - a.days || String(a.p.name).localeCompare(String(b.p.name), 'zh'); });
+    if (!arr.length) return { list: arr, avg: '—', max: null, min: null };
+    var sum = arr.reduce(function (a, x) { return a + x.days; }, 0);
+    return { list: arr, avg: Math.round(sum / arr.length), max: arr[0].days, min: arr[arr.length - 1].days };
   }
 
   function wbsDrawerSection(w) {
@@ -4020,9 +4085,9 @@ function poolAddRowHtml() {
     h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.pilotActual || p.pilotReview || '') + '" data-pooledit="pilot" data-id="' + p.id + '"></dd>';
     h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(p.plan || '') + '" data-pooledit="plan" data-id="' + p.id + '">' + (p.plan && p.done !== '已完成' ? ' <span class="faint">（' + (leftDays(p) < 0 ? '延期 ' + Math.abs(leftDays(p)) + ' 天' : '剩 ' + leftDays(p) + ' 天') + '）</span>' : '') + delayPlanLines(p) + '</dd>';
     h += '<dt>实际完成时间</dt><dd><input class="date-in" type="date" value="' + esc(p.actual || '') + '" data-pooledit="actual" data-id="' + p.id + '"></dd>';
-    if (p.done === '已完成') {
-      var dcycle = productDevCycle(p);
-      h += '<dt>产品开发周期</dt><dd><span class="' + (dcycle != null ? 'days-done' : 'faint') + '">' + (dcycle != null ? dcycle + ' 天' : '—') + '</span></dd>';
+    var dcycle = productDevCycle(p);
+    if (dcycle != null) {
+      h += '<dt>产品开发周期</dt><dd><span class="days-done">' + dcycle + ' 天</span></dd>';
     }
     h += '<dt>状态 / 完成情况</dt><dd>' + displayStatusChip(p) + doneTag(p.done) + '</dd>';
     h += '</dl></div>';
@@ -4101,9 +4166,9 @@ function poolAddRowHtml() {
     h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.pilotActual || k.pilotReview || '') + '" data-keyedit="pilot" data-id="' + k.id + '"></dd>';
     h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.plan || '') + '" data-keyedit="plan" data-id="' + k.id + '">' + (k.plan && k.done !== '已完成' ? ' <span class="faint">（' + (leftDays(k) < 0 ? '延期 ' + Math.abs(leftDays(k)) + ' 天' : '剩 ' + leftDays(k) + ' 天') + '）</span>' : '') + delayPlanLines(k) + '</dd>';
     h += '<dt>实际完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.actual || '') + '" data-keyedit="actual" data-id="' + k.id + '"></dd>';
-    if (k.done === '已完成') {
-      var kcycle = productDevCycle(k);
-      h += '<dt>产品开发周期</dt><dd><span class="' + (kcycle != null ? 'days-done' : 'faint') + '">' + (kcycle != null ? kcycle + ' 天' : '—') + '</span></dd>';
+    var kcycle = productDevCycle(k);
+    if (kcycle != null) {
+      h += '<dt>产品开发周期</dt><dd><span class="days-done">' + kcycle + ' 天</span></dd>';
     }
     h += '<dt>状态 / 完成情况</dt><dd>' + displayStatusChip(k) + doneTag(k.done) + '</dd>';
     h += '</dl></div>';
@@ -4878,6 +4943,7 @@ function poolAddRowHtml() {
         else if (act === 'open-map') { openMap(t.getAttribute('data-type'), t.getAttribute('data-text')); }
         else if (act === 'open-out') { openOut(id); }
         else if (act === 'open-color') { openColor(id); }
+        else if (act === 'open-product-cycle') { openProductCycleModal(); }
         else if (act === 'out-add') { openOutAdd(); }
         else if (act === 'out-edit') { closeDrawer(); openOutEdit(id); }
         else if (act === 'color-add') { openColorAdd(); }
