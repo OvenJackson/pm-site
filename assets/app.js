@@ -4073,11 +4073,19 @@ function poolAddRowHtml() {
   }
 
   function projectSmallCycle(p) {
-    return p ? projectWbsInfo(p.name).smallCycle : null;
+    if (!p || isAccessoryProject(p)) return null;
+    var start = projectKickDate(p), end = projectSmallDate(p);
+    if (!start || !end) return null;
+    var d = diffDays(start, end);
+    return d != null && d >= 0 ? d : null;
   }
 
   function projectPilotCycle(p) {
-    return p ? projectWbsInfo(p.name).pilotCycle : null;
+    if (!p || isAccessoryProject(p)) return null;
+    var start = projectSmallDate(p), end = projectPilotDate(p);
+    if (!start || !end) return null;
+    var d = diffDays(start, end);
+    return d != null && d >= 0 ? d : null;
   }
 
   function allCycleProjects() {
