@@ -4961,7 +4961,15 @@ function poolAddRowHtml() {
         else { st.col = key; st.dir = 1; }
         if (scope === 'pool') st.sort = '';
         var y = window.scrollY;
+        var sc = this.closest('.table-scroll');
+        var scrolls = $$('.table-scroll');
+        var scIndex = sc ? scrolls.indexOf(sc) : -1;
+        var scLeft = sc ? sc.scrollLeft : 0;
         render();
+        if (scIndex >= 0) {
+          var sc2 = $$('.table-scroll')[scIndex];
+          if (sc2) sc2.scrollLeft = scLeft;
+        }
         window.scrollTo(0, y);
       });
     });
