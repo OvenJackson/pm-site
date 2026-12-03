@@ -1819,37 +1819,62 @@ function renderOverviewCalendar() {
     var opts = '<option value="">全部月份</option>' + d.months.map(function (m) {
       return '<option value="' + m.key + '"' + (d.typeMonth === m.key ? ' selected' : '') + '>' + m.label + '</option>';
     }).join('');
-    return '<div class="panel ov-type-panel"><div class="panel-head"><div class="ph-l"><h3>项目类型占比</h3></div><div class="ov-month-filter"><label>月份</label><select id="ov-type-month">' + opts + '</select></div></div><div class="panel-body ov-type-combined"><div class="ov-type-share"><div class="ov-type-donut-wrap">' + donut + '<div class="ov-type-legend">' + legend + '</div></div></div>' + renderOwnerProjectsPanel() + '</div></div>';
+    return '<div class="panel ov-type-panel"><div class="panel-head"><div class="ph-l"><h3>项目类型占比</h3></div><div class="ov-month-filter"><label>月份</label><select id="ov-type-month">' + opts + '</select></div></div><div class="panel-body ov-type-share"><div class="ov-type-donut-wrap">' + donut + '<div class="ov-type-legend">' + legend + '</div></div></div></div>';
   }
 
-  function renderOwnerProjectsPanel() {
-    var d = ovTypeData();
-    var owners = {};
-    d.list.forEach(function (k) {
-      var name = k.owner || '未指派';
-      var o = owners[name] || (owners[name] = { total: 0, types: {} });
-      o.total++;
-      var t = k.type || '未分类';
-      o.types[t] = (o.types[t] || 0) + 1;
+  function cycleStageStat(values) {
+    var arr = (values || []).filter(function (n) { return n != null; });
+    if (!arr.length) return { min: null, max: null };
+    return { min: Math.min.apply(null, arr), max: Math.max.apply(null, arr) };
+  }
+
+  function renderProductCyclePanel() {
+    var projects = allCycleProjects();
+    var productVals = projects.map(productDevCycle).filter(function (n) { return n != null; });
+    var smallVals = projects.map(projectSmallCycle).filter(function (n) { return n != null; });
+    var pilotVals = projects.map(projectPilotCycle).filter(function (n) { return n != null; });
+    var stage = [
+      { name: '产品开发周期', s: cycleStageStat(productVals) },
+      { name: '小试周期', s: cycleStageStat(smallVals) },
+      { name: '中试周期', s: cycleStageStat(pilotVals) }
+    ];
+    var stageHtml = stage.map(function (x) {
+      return '<div class="ov-cycle-stage-card"><div class="ov-cycle-stage-name">' + x.name + '</div><div class="ov-cycle-stage-nums">' +
+        '<span><b>' + (x.s.max == null ? '—' : x.s.max) + '</b><em>MAX</em></span>' +
+        '<i class="ov-cycle-slash">/</i>' +
+        '<span><b>' + (x.s.min == null ? '—' : x.s.min) + '</b><em>MIN</em></span>' +
+        '</div></div>';
+    }).join('');
+    var groups = {};
+    projects.forEach(function (p) {
+      var v = productDevCycle(p);
+      if (v == null) return;
+      var t = p.type || '未分类';
+      (groups[t] = groups[t] || []).push(v);
     });
-    var rows = Object.keys(owners).map(function (name) {
-      return { name: name, total: owners[name].total, types: owners[name].types };
+    var order = ['原料替代', '新产品开发', '性能优化', '行业应用/大客户', '配件', '呆滞料处理'];
+    var typeRows = Object.keys(groups).map(function (t) {
+      var vals = groups[t];
+      return { type: t, min: Math.min.apply(null, vals), max: Math.max.apply(null, vals), avg: Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) };
     }).sort(function (a, b) {
-      return b.total - a.total || a.name.localeCompare(b.name, 'zh');
+      var ia = order.indexOf(a.type), ib = order.indexOf(b.type);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.type.localeCompare(b.type, 'zh');
     });
-    var max = Math.max.apply(null, rows.map(function (r) { return r.total; }).concat([1]));
-    var body = rows.map(function (r) {
-      var typeNames = Object.keys(r.types).sort(function (a, b) { return r.types[b] - r.types[a] || a.localeCompare(b, 'zh'); });
-      var segments = typeNames.map(function (t, i) {
-        return '<i style="width:' + (r.types[t] / max * 100) + '%;background:' + ovTypeColor(t, i) + '" title="' + esc(t + ' · ' + r.types[t] + ' 项') + '"></i>';
-      }).join('');
-      var meta = typeNames.map(function (t) { return esc(t) + ' ' + r.types[t]; }).join(' · ');
-      return '<div class="ov-owner-row"><div class="ov-owner-top">' + personTag(r.name) + '<b>' + r.total + ' 项</b></div><div class="ov-owner-bar">' + segments + '</div><div class="ov-owner-meta" title="' + meta + '">' + meta + '</div></div>';
-    }).join('') || '<div class="empty" style="padding:16px 0">暂无数据</div>';
-    return '<div class="ov-owner-section"><div class="ov-owner-head"><b>项目负责人</b></div><div class="ov-owner-list">' + body + '</div></div>';
+    var scaleMax = Math.max.apply(null, typeRows.map(function (r) { return r.max; }).concat([1]));
+    var typeHtml = typeRows.map(function (r, i) {
+      var color = ovTypeColor(r.type, i);
+      var leftW = Math.max(5, Math.round(r.max / scaleMax * 100));
+      var rightW = Math.max(5, Math.round(r.min / scaleMax * 100));
+      return '<div class="ov-cycle-type-row" title="' + esc(r.type + ' · 平均 ' + r.avg + ' 天 · 最短 ' + r.min + ' 天 · 最长 ' + r.max + ' 天') + '">' +
+        '<div class="ov-cycle-side left"><div class="ov-cycle-track"><i style="width:' + leftW + '%;background:' + color + '"></i></div><span>最长 <b>' + r.max + '</b> 天</span></div>' +
+        '<div class="ov-cycle-ball" style="border-color:' + color + '"><b>' + esc(r.type) + '</b><em>' + r.avg + ' 天</em></div>' +
+        '<div class="ov-cycle-side right"><div class="ov-cycle-track"><i style="width:' + rightW + '%;background:' + color + '"></i></div><span>最短 <b>' + r.min + '</b> 天</span></div>' +
+        '</div>';
+    }).join('') || '<div class="empty" style="padding:12px 0">暂无周期数据</div>';
+    return '<div class="panel ov-cycle-panel"><div class="panel-head"><div class="ph-l"><h3>产品开发周期</h3></div></div><div class="panel-body ov-cycle-body"><div class="ov-cycle-section"><div class="ov-cycle-section-title">阶段周期</div><div class="ov-cycle-stages">' + stageHtml + '</div></div><div class="ov-cycle-section"><div class="ov-cycle-section-title">类型周期</div><div class="ov-cycle-types">' + typeHtml + '</div></div></div></div>';
   }
 
-    function renderMonthlyWbsProgressPanel() {
+function renderMonthlyWbsProgressPanel() {
     var months = D.meta.months || [];
     if (!months.length) return '';
     var cur = currentMonthKey();
@@ -2017,7 +2042,7 @@ function renderOverviewCalendar() {
     h += kpi('平均开发周期', pcycle.avg, '天', 'info', '06', '最长 ' + (pcycle.max == null ? '—' : pcycle.max + ' 天') + ' · 最短 ' + (pcycle.min == null ? '—' : pcycle.min + ' 天'), 'open-product-cycle');
     h += '</div>';
 
-    h += '<div class="ov-month-row">' + renderOvMonthPanel() + '<div class="ov-type-col">' + renderOvTypePanel() + '</div></div>';
+    h += '<div class="ov-month-row">' + renderOvMonthPanel() + '<div class="ov-type-col">' + renderProductCyclePanel() + renderOvTypePanel() + '</div></div>';
     h += '<div class="ov-top-row">' + renderOverviewCalendar() + '<div class="ov-right-col">' + renderOverviewMapPanel() + renderMonthlyWbsProgressPanel() + '</div></div>';
     h += '<div class="grid-2">';
     h += '<div class="panel"><div class="panel-head"><div class="ph-l"><h3>重点项目推进</h3><span class="ph-sub">仅展示未完成 · 共 ' + keyList.length + ' 项 · 滚动查看全部</span></div><button class="panel-link" data-nav="key">全部重点项目 →</button></div><div class="panel-body tight"><div class="key-scroll">';
@@ -2185,11 +2210,11 @@ function renderOverviewCalendar() {
       return true;
     });
 
+    var months = D.meta.months;
     var hasUndef = list.some(function (k) {
       var mk = monthKeyOf(k.plan);
       return !mk || !months.some(function (m) { return m.key.replace('-', '.') === mk; });
     });
-    var months = D.meta.months;
     var curIdx = months.findIndex(function (m) { return m.label.replace('.', '-') === currentMonthKey(); });
     var keyOpen = D.keyProjects.filter(function (k) { return k.done !== '已完成' && k.status !== '取消'; }).length;
     var keyRiskN = D.keyProjects.filter(keyRiskInfo).length;
@@ -2651,7 +2676,7 @@ function renderOverviewCalendar() {
     var stat = { done: 0, delay: 0, active: 0, paused: 0, planned: 0, cancel: 0 };
     D.pool.forEach(function (p) { stat[poolState(p)] = (stat[poolState(p)] || 0) + 1; });
 
-    var h = '<div class="page-head"><div><h2>26—27 年全部项目规划</h2><p>覆盖新产品开发、性能优化、原料替代、行业应用、配件与呆滞料处理。</p></div><div class="head-meta"><div><span>项目总数</span><b>' + D.pool.length + '</b></div><div><span>已完成</span><b>' + stat.done + '</b></div><div><span>延期</span><b>' + stat.delay + '</b></div><div><span>平均开发周期</span><b>' + productCycleStats(D.pool).avg + ' 天</b></div></div></div>';
+    var h = '<div class="page-head"><div><h2>全部项目规划</h2><p>覆盖新产品开发、性能优化、原料替代、行业应用、配件与呆滞料处理。</p></div><div class="head-meta"><div><span>项目总数</span><b>' + D.pool.length + '</b></div><div><span>已完成</span><b>' + stat.done + '</b></div><div><span>延期</span><b>' + stat.delay + '</b></div><div><span>平均开发周期</span><b>' + productCycleStats(D.pool).avg + ' 天</b></div></div></div>';
 
     h += '<div class="toolbar">';
     h += '<div class="field no-caret"><input id="pool-q" type="search" placeholder="搜索产品 / 负责人 / 备注" value="' + esc(st.q) + '"></div>';
@@ -4544,8 +4569,10 @@ function poolAddRowHtml() {
     var pct = Math.round(pctRaw);
     var stageName = OUT_STAGES[stageIdx] ? OUT_STAGES[stageIdx].label : '寻源';
     var statusText = outStatus(o);
+    var statusOpts = ['待启动', '正常', '延期风险', '延期', '取消'].map(function (s) {
+      return '<option value="' + s + '"' + (statusText === s ? ' selected' : '') + '>' + s + '</option>';
+    }).join('');
     var h = '<h3>' + esc(o.name) + '</h3><div class="drawer-tags">' + outStatusChip(statusText) + chip(o.progress === '完成引进' ? 'done' : o.progress === '不引进' ? 'paused' : 'active', o.progress) + tag(o.ptype, 'plain') + '</div>';
-    h += '<div class="drawer-inline-actions"><button type="button" class="btn" data-act="out-edit" data-id="' + esc(o.id) + '">编辑信息</button></div>';
     h += '<div class="drawer-section"><div class="ds-title">引进进度</div>';
     if (stageIdx >= 5) {
       h += '<div class="out-progress-note danger">当前处于「不引进」垃圾桶，未进入引进流程。</div>';
@@ -4556,21 +4583,53 @@ function poolAddRowHtml() {
       h += '</div><div class="out-progress-now">当前阶段：<b>' + stageName + '</b></div>';
     }
     h += '</div>';
-    h += '<div class="drawer-section"><div class="ds-title">基本信息</div><dl class="kv">';
-    h += '<dt>供应商</dt><dd>' + esc(o.supplier || '—') + '</dd>';
-    h += '<dt>产品类型</dt><dd>' + esc(o.ptype || '—') + '</dd>';
-    h += '<dt>状态</dt><dd>' + outStatusChip(statusText) + '</dd>';
-    h += '<dt>计划完成时间</dt><dd>' + fmt(o.planAdopt) + '</dd>';
-    h += '<dt>实际完成时间</dt><dd>' + fmt(o.actualDate || o.adoptDate) + '</dd>';
-    h += '</dl></div>';
-    h += '<div class="drawer-section"><div class="ds-title">样品与测试</div><div class="timeline">';
-    h += '<div class="tl-item ' + (o.sample1Date ? '' : '') + '"><span class="tl-dot"></span><div class="tl-main"><b>第一次样品 · ' + esc(o.sample1 || '—') + '</b><span>接收 ' + fmt(o.sample1Date) + ' · 确认 ' + fmt(o.confirm1Date) + '</span>' + (o.result1 ? '<div class="task-meta" style="margin-top:4px;line-height:1.6">' + esc(o.result1) + '</div>' : '') + '</div></div>';
-    if (o.round2 || o.sample2Date) {
-      h += '<div class="tl-item ' + (o.adopted ? 'done' : '') + '"><span class="tl-dot"></span><div class="tl-main"><b>第二次样品</b><span>接收 ' + fmt(o.sample2Date) + (o.adopted ? ' · 已确认引进' : '') + '</span>' + (o.result2 ? '<div class="task-meta" style="margin-top:4px;line-height:1.6">' + esc(o.result2) + '</div>' : '') + '</div></div>';
-    }
-    h += '<div class="tl-item ' + (o.adopted ? 'done' : '') + '"><span class="tl-dot"></span><div class="tl-main"><b>引进决策</b><span>' + (o.adopted ? '已引进 · ' + fmt(o.adoptDate) : '未引进 · 目标 ' + fmt(o.planAdopt)) + '</span></div></div>';
-    h += '</div></div>';
+    h += '<div class="drawer-section"><div class="ds-title">基本信息</div><form id="outDrawerForm" class="form-grid">';
+    h += '<label class="full">产品名称 *<input name="name" required value="' + esc(o.name || '') + '"></label>';
+    h += '<label>供应商<input name="supplier" value="' + esc(o.supplier || '') + '"></label>';
+    h += '<label>产品类型<select name="ptype">' + outTypeOpts(o.ptype) + '</select></label>';
+    h += '<label>状态<select name="status">' + statusOpts + '</select></label>';
+    h += '<label>计划完成时间<input type="date" name="planAdopt" value="' + esc(o.planAdopt || '') + '"></label>';
+    h += '<label>一轮测试完成时间<input type="date" name="confirm1Date" value="' + esc(o.confirm1Date || '') + '"></label>';
+    h += '<label>二轮测试完成时间<input type="date" name="confirm2Date" value="' + esc(o.confirm2Date || '') + '"></label>';
+    h += '<label>确认引进时间<input type="date" name="adoptDate" value="' + esc(o.adoptDate || '') + '"></label>';
+    h += '<label>实际完成时间<input type="date" name="actualDate" value="' + esc(o.actualDate || '') + '"></label>';
+    h += '<div class="form-actions"><button type="button" class="btn" data-act="close-drawer">关闭</button><button type="submit" class="btn primary">保存</button></div>';
+    h += '</form></div>';
     openDrawer('OUTSOURCING DETAIL', h);
+    $('#outDrawerForm').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var el = this.elements;
+      var name = el['name'].value.trim();
+      if (!name) { toast('请输入产品名称'); el['name'].focus(); return; }
+      var newStatus = el['status'].value;
+      var oldProg = o.progress;
+      var newProg = o.progress;
+      if (newStatus === '待启动') newProg = '寻源中';
+      else if (newStatus === '取消') newProg = '不引进';
+      else if (outStageIndex(o.progress) === 5) newProg = '寻源中';
+      var patch = {
+        name: name,
+        supplier: el['supplier'].value.trim(),
+        ptype: el['ptype'].value,
+        status: newStatus,
+        statusManual: true,
+        planAdopt: el['planAdopt'].value || null,
+        confirm1Date: el['confirm1Date'].value || null,
+        confirm2Date: el['confirm2Date'].value || null,
+        adoptDate: el['adoptDate'].value || null,
+        actualDate: el['actualDate'].value || '',
+        progress: newProg,
+        adopted: newProg === '完成引进'
+      };
+      Object.assign(o, patch);
+      APP.outsourcePatches[id] = Object.assign({}, APP.outsourcePatches[id] || {}, patch);
+      if (newProg !== oldProg) APP.outsourceMoves[id] = newProg;
+      appSave();
+      closeDrawer();
+      render();
+      openOut(id);
+      toast('外协信息已更新');
+    });
   }
 
   function colorTypeOpts(selected) {
