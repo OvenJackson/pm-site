@@ -984,3 +984,16 @@ th.sortable.sorted .sort-ind{opacity:1;color:var(--brand)}
 .pool-cycle-tbl{font-size:10.5px}
 .pool-cycle-tbl th,.pool-cycle-tbl td{padding:7px 9px}
 .pool-cycle-tbl .name{white-space:nowrap}
+
+.nav-filter{padding:0 8px 10px;margin-bottom:8px;border-bottom:1px solid var(--line-2)}
+.nav-filter>label{display:block;font-size:10.5px;color:var(--text-2);font-weight:600;margin-bottom:5px}
+.nav-filter-row{display:flex;align-items:center;gap:7px}
+.nav-filter-row select{flex:1;min-width:0;height:30px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);font-size:11.5px;padding:0 7px;outline:none}
+.nav-filter-row select:focus{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+.nav-filter .reset-btn{flex:none;font-size:10.5px}
+@media (max-width:1120px){
+  .nav-filter{display:flex;align-items:center;gap:6px;padding:0 8px;margin:0;border:0;flex:none}
+  .nav-filter>label{margin:0;white-space:nowrap}
+  .nav-filter-row{flex:none}
+  .nav-filter-row select{width:88px;flex:none}
+}

@@ -882,6 +882,161 @@
   var WBS_BY_NORM = {};
   D.wbs.forEach(function (w) { WBS_BY_NORM[normalize(w.name)] = w; });
   D.wbs.forEach(reflowWbsStageSchedule);
+  var D_ALL = {
+    pool: D.pool.slice(), keyProjects: D.keyProjects.slice(), wbs: D.wbs.slice(),
+    colors: D.colors.slice(), outsourcing: D.outsourcing.slice(),
+    months: (D.meta.months || []).slice()
+  };
+  function yearMonths(year) {
+    var y = String(year), out = [];
+    for (var m = 1; m <= 12; m++) out.push({ label: y + '.' + pad(m), key: y + '-' + pad(m), year: +y, short: m + '月' });
+    return out;
+  }
+
+  function yearNum(v) { return v && /^\d{4}/.test(String(v)) ? +String(v).slice(0, 4) : null; }
+  function yearDatesMatch(dates, done, actual) {
+    var years = (dates || []).map(yearNum).filter(function (n) { return n != null; });
+    if (!years.length) return false;
+    var min = Math.min.apply(null, years), max = Math.max.apply(null, years);
+    var end = done ? (yearNum(actual) || max) : null;
+    var y = +state.year;
+    if (years.indexOf(y) >= 0) return true;
+    if (end != null) return y >= min && y <= end;
+    return y >= min;
+  }
+  function allWbsByName(name) {
+    if (!name) return null;
+    if (WBS_ALIAS[name]) {
+      var alias = WBS_ALIAS[name];
+      var hit = D_ALL.wbs.filter(function (w) { return w.name === alias; })[0];
+      if (hit) return hit;
+    }
+    var n = normalize(name);
+    return D_ALL.wbs.filter(function (w) { return normalize(w.name) === n; })[0] || null;
+  }
+  function allWbsDates(w) {
+    var out = [];
+    if (!w) return out;
+    w.phases.forEach(function (ph) {
+      ph.tasks.forEach(function (t) {
+        var e = taskEff(t);
+        if (e.start) out.push(e.start);
+        if (e.end) out.push(e.end);
+        if (e.actual) out.push(e.actual);
+      });
+    });
+    return out;
+  }
+  function projectAllDates(p) {
+    var out = [];
+    ['founded', 'started', 'plan', 'actual', 'smallReview', 'pilotReview'].forEach(function (k) { if (p[k]) out.push(p[k]); });
+    return out.concat(allWbsDates(allWbsByName(p.name)));
+  }
+  function projectMatchesYear(p) {
+    if (!state.year) return true;
+    return yearDatesMatch(projectAllDates(p), p.done === '已完成', p.actual);
+  }
+  function wbsMatchesYear(w) {
+    if (!state.year) return true;
+    var meta = D_ALL.keyProjects.concat(D_ALL.pool).filter(function (x) { return x.name === w.name; })[0];
+    if (meta) return projectMatchesYear(meta);
+    var tasks = flattenWbs(w).map(taskEff);
+    var dates = [];
+    tasks.forEach(function (t) { if (t.start) dates.push(t.start); if (t.end) dates.push(t.end); if (t.actual) dates.push(t.actual); });
+    var active = tasks.filter(function (t) { return !t.notDo; });
+    var done = active.length > 0 && active.every(function (t) { return t.done === '已完成'; });
+    var actual = active.map(function (t) { return t.actual; }).filter(Boolean).sort().pop() || null;
+    return yearDatesMatch(dates, done, actual);
+  }
+  function recordMatchesYear(rec, fields, done, actual) {
+    if (!state.year) return true;
+    var dates = [];
+    fields.forEach(function (k) { if (rec[k]) dates.push(rec[k]); });
+    return yearDatesMatch(dates, done, actual);
+  }
+  function mergeRecords(all, cur, keyFn) {
+    var map = {};
+    all.forEach(function (x) { map[keyFn(x)] = x; });
+    cur.forEach(function (x) { map[keyFn(x)] = x; });
+    return Object.keys(map).map(function (k) { return map[k]; });
+  }
+  function syncYearData() {
+    if (!D_ALL) return;
+    D_ALL.pool = mergeRecords(D_ALL.pool, D.pool, function (x) { return x.id; });
+    D_ALL.keyProjects = mergeRecords(D_ALL.keyProjects, D.keyProjects, function (x) { return x.id; });
+    D_ALL.wbs = mergeRecords(D_ALL.wbs, D.wbs, function (x) { return x.name; });
+    D_ALL.colors = mergeRecords(D_ALL.colors, D.colors, function (x) { return x.id; });
+    D_ALL.outsourcing = mergeRecords(D_ALL.outsourcing, D.outsourcing, function (x) { return x.id; });
+
+    var recycleIds = {}, recycleNames = {}, purgedIds = {}, purgedNames = {}, keyGone = {};
+    var colorGone = {}, outGone = {}, wbsGone = {}, wbsHidden = {};
+    (APP.recycle || []).forEach(function (r) {
+      if (!r) return;
+      if (r.project) { recycleIds[r.project.id] = true; recycleNames[r.project.name] = true; if (r.key) keyGone[r.key.id] = true; }
+      if (r.kind === 'color' && r.color) colorGone[r.color.id] = true;
+    });
+    (APP.purged || []).forEach(function (id) { purgedIds[id] = true; });
+    (APP.purgedNames || []).forEach(function (n) { purgedNames[n] = true; });
+    (APP.unkeyed || []).forEach(function (n) { keyGone[n] = true; });
+    (APP.colorDeleted || []).forEach(function (id) { colorGone[id] = true; });
+    (APP.outsourceDeleted || []).forEach(function (id) { outGone[id] = true; });
+    (APP.wbsDeleted || []).forEach(function (n) { wbsGone[n] = true; });
+    Object.keys(APP.wbsHidden || {}).forEach(function (n) { wbsHidden[n] = true; });
+
+    D_ALL.pool = D_ALL.pool.filter(function (p) { return !recycleIds[p.id] && !purgedIds[p.id] && !recycleNames[p.name] && !purgedNames[p.name]; });
+    D_ALL.keyProjects = D_ALL.keyProjects.filter(function (k) {
+      return !recycleIds[k.id] && !purgedIds[k.id] && !recycleNames[k.name] && !purgedNames[k.name] && !keyGone[k.name] && !keyGone[k.id];
+    });
+    D_ALL.colors = D_ALL.colors.filter(function (c) { return !colorGone[c.id]; });
+    D_ALL.outsourcing = D_ALL.outsourcing.filter(function (o) { return !outGone[o.id]; });
+    D_ALL.wbs = D_ALL.wbs.filter(function (w) { return !wbsGone[w.name] && !wbsHidden[w.name]; });
+
+    if (!state.year) {
+      D.pool = D_ALL.pool;
+      D.keyProjects = D_ALL.keyProjects;
+      D.wbs = D_ALL.wbs;
+      D.colors = D_ALL.colors;
+      D.outsourcing = D_ALL.outsourcing;
+      D.meta.months = D_ALL.months;
+      return;
+    }
+    var y = String(state.year);
+    D.meta.months = yearMonths(y);
+    D.pool = D_ALL.pool.filter(projectMatchesYear);
+    D.keyProjects = D_ALL.keyProjects.filter(projectMatchesYear);
+    D.wbs = D_ALL.wbs.filter(wbsMatchesYear);
+    D.colors = D_ALL.colors.filter(function (c) { return recordMatchesYear(c, ['request', 'due', 'finish'], c.done === '已完成', c.finish); });
+    D.outsourcing = D_ALL.outsourcing.filter(function (o) {
+      var done = !!(o.adopted || o.progress === '完成引进' || o.progress === '不引进');
+      var actual = [o.adoptDate, o.actualDate, o.confirm2Date, o.sample2Date, o.confirm1Date, o.sample1Date].filter(Boolean).sort().pop() || null;
+      return recordMatchesYear(o, ['sample1Date', 'confirm1Date', 'sample2Date', 'confirm2Date', 'adoptDate', 'actualDate', 'planAdopt'], done, actual);
+    });
+    if (state.overview) {
+      var cal = state.overview.calMonth || '';
+      if (cal.slice(0, 4) !== y) state.overview.calMonth = y + '-' + (currentMonthKey().slice(5) || '01');
+      if (state.overview.typeMonth && state.overview.typeMonth.slice(0, 4) !== y) state.overview.typeMonth = '';
+      if (state.overview.wbsMonth && state.overview.wbsMonth.slice(0, 4) !== y) state.overview.wbsMonth = '';
+    }
+    if (state.wbs && state.wbs.month && state.wbs.month.slice(0, 4) !== y) state.wbs.month = '';
+  }
+  function yearFilterYears() {
+    var ys = {};
+    var add = function (v) { var y = yearNum(v); if (y) ys[y] = true; };
+    D_ALL.pool.forEach(function (p) { projectAllDates(p).forEach(add); });
+    D_ALL.keyProjects.forEach(function (p) { projectAllDates(p).forEach(add); });
+    D_ALL.colors.forEach(function (c) { ['request', 'due', 'finish'].forEach(function (k) { add(c[k]); }); });
+    D_ALL.outsourcing.forEach(function (o) { ['sample1Date', 'confirm1Date', 'sample2Date', 'confirm2Date', 'adoptDate', 'actualDate', 'planAdopt'].forEach(function (k) { add(o[k]); }); });
+    (D_ALL.months || []).forEach(function (m) { add(m.key); });
+    return Object.keys(ys).sort();
+  }
+  function refreshYearFilter() {
+    var sel = $('#yearFilter');
+    if (!sel) return;
+    var years = yearFilterYears();
+    var html = '<option value="">全部</option>' + years.map(function (y) { return '<option value="' + y + '">' + y + ' 年</option>'; }).join('');
+    if (sel.innerHTML !== html) sel.innerHTML = html;
+    sel.value = state.year || '';
+  }
 
   function wbsFor(name) {
     if (!name) return null;
@@ -1266,6 +1421,7 @@
   };
   var mapDrag = null, mapSuppressClick = false;
   var state = {
+    year: '',
     overview: { calMonth: '', typeMonth: '', wbsMonth: '' },
     map: { type: '', q: '', status: '', pri: '', done: '' },
     pool: { q: '', type: '', status: '', priority: '', done: '', key: '', sort: 'risk', col: '', dir: 1 },
@@ -1277,6 +1433,7 @@
 
   function render() {
     refreshToday();
+    syncYearData();
     var id = (location.hash || '').replace(/^#\/?/, '') || 'overview';
     if (!VIEWS[id]) id = 'overview';
     closeDrawer();
@@ -1372,6 +1529,7 @@
           var view = views.length ? views[views.length - 1] : null;
           var date = view ? view.end : t.end;
           if (!date || date.slice(0, 7) !== mk) return;
+          if (state.year && date.slice(0, 4) !== String(state.year)) return;
           (entries[date] = entries[date] || []).push({
             id: k.id, name: k.name, label: t.seq + ' ' + (t.milestone ? '⭐ ' : '') + t.name, taskSeq: t.seq, taskName: t.name,
             done: t.done === '已完成', cls: mapKeyState(k),
@@ -1382,6 +1540,7 @@
         var recs = delayRecordsOf(k);
         var lastRec = recs.length ? recs[recs.length - 1] : null;
         var date = lastRec && lastRec.plan ? lastRec.plan : k.plan;
+        if (date && state.year && date.slice(0, 4) !== String(state.year)) date = null;
         if (date && date.slice(0, 7) === mk) {
           (entries[date] = entries[date] || []).push({
             id: k.id, name: k.name, label: '项目节点', taskSeq: '—', taskName: '项目节点',
@@ -1557,7 +1716,7 @@ function renderOverviewCalendar() {
     var cur = currentMonthKey();
     var curDate = parse(cur + '-01');
     var nextKey = curDate ? iso(addMonthsDate(curDate, 1)).slice(0, 7) : cur;
-    var chartMonths = months.filter(function (m) { return m.key <= nextKey; });
+    var chartMonths = state.year ? months.slice() : months.filter(function (m) { return m.key <= nextKey; });
     if (!chartMonths.length) chartMonths = months;
     var data = chartMonths.map(function (m) {
       var planned = projects.filter(function (k) { return monthKeyOf(k.plan) === m.key; });
@@ -1842,7 +2001,7 @@ function renderOverviewCalendar() {
 
     var h = '';
     h += '<div class="overview-hero" data-act="goto-pool">';
-    h += '<div class="oh-l"><h2>26-27年总项目池</h2></div>';
+    h += '<div class="oh-l"><h2>总项目池</h2></div>';
     h += '<div class="oh-r">';
     h += '<div><span>项目总数</span><b>' + D.pool.length + '<em>项</em></b></div>';
     h += '<div><span>已完成</span><b>' + poolDone + '<em>项</em></b></div>';
@@ -2026,7 +2185,10 @@ function renderOverviewCalendar() {
       return true;
     });
 
-    var hasUndef = D.keyProjects.some(function (k) { return !k.plan; });
+    var hasUndef = list.some(function (k) {
+      var mk = monthKeyOf(k.plan);
+      return !mk || !months.some(function (m) { return m.key.replace('-', '.') === mk; });
+    });
     var months = D.meta.months;
     var curIdx = months.findIndex(function (m) { return m.label.replace('.', '-') === currentMonthKey(); });
     var keyOpen = D.keyProjects.filter(function (k) { return k.done !== '已完成' && k.status !== '取消'; }).length;
@@ -2055,10 +2217,20 @@ function renderOverviewCalendar() {
     if (!rows.length) {
       h += '<div class="panel"><div class="empty"><b>没有匹配的重点项目</b>调整筛选条件试试</div></div>';
     } else {
-      h += '<div class="map-shell"><div class="map-grid kg-grid' + (hasUndef ? ' with-undef' : '') + '">';
+      var yearGroups = [];
+      months.forEach(function (m, mi) {
+        var yy = m.key ? m.key.slice(0, 4) : String(m.year);
+        var last = yearGroups[yearGroups.length - 1];
+        if (last && last.year === yy) last.span++;
+        else yearGroups.push({ year: yy, start: mi + 2, span: 1 });
+      });
+      var gridCols = '148px repeat(' + months.length + ',minmax(102px,1fr))' + (hasUndef ? ' 92px' : '');
+      var gridMin = 148 + months.length * 102 + (hasUndef ? 92 : 0);
+      h += '<div class="map-shell"><div class="map-grid kg-grid' + (hasUndef ? ' with-undef' : '') + '" style="grid-template-columns:' + gridCols + ';min-width:' + gridMin + 'px">';
       h += '<div class="map-corner">开发类型 / 月份</div>';
-      h += '<div class="map-year" style="grid-column:2 / span 12">2026</div>';
-      h += '<div class="map-year y27" style="grid-column:14 / span 4">2027</div>';
+      yearGroups.forEach(function (g, gi) {
+        h += '<div class="map-year' + (gi ? ' y27' : '') + '" style="grid-column:' + g.start + ' / span ' + g.span + '">' + esc(g.year) + '</div>';
+      });
       if (hasUndef) h += '<div class="map-undef" style="grid-column:' + (months.length + 2) + ';grid-row:1 / 3">窗口外 / 待定</div>';
       months.forEach(function (m, i) {
         h += '<div class="map-mh ' + ((i + 1) % 3 === 0 ? 'q-end ' : '') + (i === curIdx ? 'now' : '') + '" style="grid-column:' + (i + 2) + ';grid-row:2">' + m.short + (i === curIdx ? '<em>本月</em>' : '') + '</div>';
@@ -5004,6 +5176,20 @@ function poolAddRowHtml() {
   }
 
   function bindGlobal() {
+    var yearSel = $('#yearFilter');
+    if (yearSel) yearSel.addEventListener('change', function () {
+      state.year = this.value;
+      var y = window.scrollY;
+      render();
+      window.scrollTo(0, y);
+    });
+    var yearReset = $('#yearReset');
+    if (yearReset) yearReset.addEventListener('click', function () {
+      state.year = '';
+      var y = window.scrollY;
+      render();
+      window.scrollTo(0, y);
+    });
     $$('.nav-item').forEach(function (b) {
       b.addEventListener('click', function () {
         location.hash = '#/' + this.getAttribute('data-nav');
@@ -5310,6 +5496,7 @@ function poolAddRowHtml() {
 
   
   function updateNav() {
+    refreshYearFilter();
     var c = counts();
     $('#navCountPool').textContent = D.pool.length;
     $('#navCountMap').textContent = D.keyProjects.length;
