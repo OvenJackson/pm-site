@@ -2442,9 +2442,12 @@ function renderOverviewCalendar() {
         if (key === 'started') return projectWbsInfo(p.name).firstStart || p.started || null;
         if (key === 'plan') return p.plan || null;
         if (key === 'founded') return projectKickDate(p);
+        if (key === 'small') return projectSmallDate(p);
         if (key === 'pilot') return projectPilotDate(p);
         if (key === 'actual') return p.actual || null;
         if (key === 'left') return leftDays(p);
+        if (key === 'smallcycle') return projectSmallCycle(p);
+        if (key === 'pilotcycle') return projectPilotCycle(p);
         if (key === 'devcycle') return productDevCycle(p);
         if (key === 'status') return displayStatus(p).text;
         if (key === 'done') return p.done || '';
@@ -2490,7 +2493,7 @@ function renderOverviewCalendar() {
     h += '</div>';
 
     h += '<div class="panel"><div class="panel-body flush"><div class="table-scroll"><table class="tbl"><thead><tr>';
-    h += sortTh('pool', 'name', '产品 / 项目') + sortTh('pool', 'type', '类型') + sortTh('pool', 'owner', '负责人') + sortTh('pool', 'priority', '优先级') + sortTh('pool', 'started', '项目启动') + sortTh('pool', 'plan', '计划完成') + sortTh('pool', 'founded', '立项时间') + sortTh('pool', 'pilot', '中试评审时间') + sortTh('pool', 'actual', '实际完成时间') + sortTh('pool', 'left', '剩余 / 周期') + sortTh('pool', 'devcycle', '产品开发周期') + sortTh('pool', 'status', '状态') + sortTh('pool', 'done', '完成情况') + sortTh('pool', 'note', '备注') + '<th>操作</th>';
+    h += sortTh('pool', 'name', '产品 / 项目') + sortTh('pool', 'type', '类型') + sortTh('pool', 'owner', '负责人') + sortTh('pool', 'priority', '优先级') + sortTh('pool', 'started', '项目启动') + sortTh('pool', 'plan', '计划完成') + sortTh('pool', 'founded', '立项时间') + sortTh('pool', 'small', '小试完成时间') + sortTh('pool', 'pilot', '中试评审时间') + sortTh('pool', 'actual', '实际完成时间') + sortTh('pool', 'left', '剩余 / 周期') + sortTh('pool', 'smallcycle', '小试周期') + sortTh('pool', 'pilotcycle', '中试周期') + sortTh('pool', 'devcycle', '产品开发周期') + sortTh('pool', 'status', '状态') + sortTh('pool', 'done', '完成情况') + sortTh('pool', 'note', '备注') + '<th>操作</th>';
     h += '</tr></thead><tbody>';
     list.forEach(function (x) {
       var p = x.p;
@@ -2503,14 +2506,20 @@ function renderOverviewCalendar() {
       var pinfo = projectWbsInfo(p.name);
       var pStart = pinfo.firstStart || p.started;
       var pFound = projectKickDate(p);
+      var pSmall = projectSmallDate(p);
       var pPilot = projectPilotDate(p);
+      var smallCycle = projectSmallCycle(p);
+      var pilotCycle = projectPilotCycle(p);
       var devCycle = productDevCycle(p);
       h += '<td class="num">' + fmt(pStart) + '</td>';
       h += '<td class="num plan-cell">' + planRange(p) + '</td>';
       h += '<td class="num">' + fmt(pFound) + '</td>';
+      h += '<td class="num">' + fmt(pSmall) + '</td>';
       h += '<td class="num">' + fmt(pPilot) + '</td>';
       h += '<td class="num">' + fmt(p.actual) + '</td>';
       h += '<td>' + leftHTML(p) + '</td>';
+      h += '<td class="num">' + (smallCycle != null ? smallCycle + ' 天' : '—') + '</td>';
+      h += '<td class="num">' + (pilotCycle != null ? pilotCycle + ' 天' : '—') + '</td>';
       h += '<td class="num">' + (devCycle != null ? devCycle + ' 天' : '—') + '</td>';
       h += '<td>' + displayStatusChip(p) + '</td>';
       h += '<td class="nowrap">' + doneTag(p.done) + '</td>';
@@ -2518,7 +2527,7 @@ function renderOverviewCalendar() {
       h += '<td><div class="row-actions"><button data-act="edit-pool" data-id="' + p.id + '">编辑</button><button data-act="del-pool" data-id="' + p.id + '">删除</button></div></td>';
       h += '</tr>';
     });
-    if (!list.length) h += '<tr><td colspan="15"><div class="empty"><b>没有匹配的项目</b>调整筛选条件试试</div></td></tr>';
+    if (!list.length) h += '<tr><td colspan="18"><div class="empty"><b>没有匹配的项目</b>调整筛选条件试试</div></td></tr>';
     h += '</tbody></table></div></div></div>';
     return h;
   }
@@ -3956,30 +3965,44 @@ function poolAddRowHtml() {
     return null;
   }
 
+  function phaseCycle(tasks, endActual) {
+    if (!tasks || !tasks.length || !endActual) return null;
+    var starts = tasks.map(function (t) { return t.start; }).filter(Boolean).sort();
+    if (!starts.length) return null;
+    var d = diffDays(starts[0], endActual);
+    return d != null && d >= 0 ? d : null;
+  }
+
   function projectWbsInfo(name) {
     var w = wbsFor(name);
-    if (!w) return { w: null, firstStart: null, kickActual: null, kickEnd: null, pilotActual: null, pilotEnd: null, pilotDone: false };
+    if (!w) return { w: null, firstStart: null, kickActual: null, kickEnd: null, pilotActual: null, pilotEnd: null, smallActual: null, smallCycle: null, pilotCycle: null };
     var tasks = flattenWbs(w).map(taskEff);
     var first = tasks.filter(function (t) { return t.start; }).sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); })[0];
     var kick = tasks.filter(function (t) { return t.name.indexOf('项目立项') >= 0 || t.seq === '2.6'; })[0];
-    var pilot = tasks.filter(function (t) { return t.name.indexOf('中试技术评审') >= 0 || t.seq === '4.2'; })[0];
+    var smallTasks = tasks.filter(function (t) { return String(t.phase || '').indexOf('小试') >= 0; });
+    var pilotTasks = tasks.filter(function (t) { return String(t.phase || '').indexOf('中试') >= 0; });
+    var small = tasks.filter(function (t) { return t.name.indexOf('小试技术评审') >= 0 || t.name.indexOf('TR3') >= 0; })[0] || (smallTasks.length ? smallTasks[smallTasks.length - 1] : null);
+    var pilot = tasks.filter(function (t) { return t.name.indexOf('中试技术评审') >= 0 || t.name.indexOf('TR4') >= 0 || t.seq === '4.2'; })[0] || (pilotTasks.length ? pilotTasks[pilotTasks.length - 1] : null);
     var kickActual = (kick ? (kick.actual || null) : null) || wbsOverrideActual(name, '2.6', w);
     var pilotActual = (pilot ? (pilot.actual || null) : null) || wbsOverrideActual(name, '4.2', w);
+    var smallActual = (small ? (small.actual || null) : null) || (small ? wbsOverrideActual(name, small.seq, w) : null);
     return {
       w: w, firstStart: first ? first.start : null,
       kickActual: kickActual,
       kickEnd: kick ? kick.end : null,
       pilotActual: pilotActual,
       pilotEnd: pilot ? pilot.end : null,
-      pilotDone: !!(pilot && pilot.done === '已完成')
+      smallActual: smallActual,
+      smallCycle: phaseCycle(smallTasks, smallActual),
+      pilotCycle: phaseCycle(pilotTasks, pilotActual)
     };
   }
 
   function productCycleTable(items) {
     var h = '<div class="table-scroll"><table class="tbl pool-cycle-tbl"><thead><tr>';
-    h += '<th>产品 / 项目</th><th>类型</th><th>负责人</th><th>优先级</th><th>项目启动</th><th>计划完成</th><th>立项时间</th><th>中试评审时间</th><th>实际完成时间</th><th>剩余 / 周期</th><th>产品开发周期</th><th>状态</th><th>完成情况</th><th>备注</th>';
+    h += '<th>产品 / 项目</th><th>类型</th><th>负责人</th><th>优先级</th><th>项目启动</th><th>计划完成</th><th>立项时间</th><th>小试完成时间</th><th>中试评审时间</th><th>实际完成时间</th><th>剩余 / 周期</th><th>小试周期</th><th>中试周期</th><th>产品开发周期</th><th>状态</th><th>完成情况</th><th>备注</th>';
     h += '</tr></thead><tbody>';
-    if (!items.length) h += '<tr><td colspan="14"><div class="empty">暂无产品开发周期数据</div></td></tr>';
+    if (!items.length) h += '<tr><td colspan="17"><div class="empty">暂无产品开发周期数据</div></td></tr>';
     items.forEach(function (x) {
       var p = x.p, info = projectWbsInfo(p.name), isKey = p.isKey || D.keyProjects.some(function (k) { return k.name === p.name; });
       h += '<tr>';
@@ -3989,10 +4012,14 @@ function poolAddRowHtml() {
       h += '<td>' + (p.priority ? tag(p.priority, p.priority === 'P0' ? 'rust' : p.priority === 'P1' ? 'amber' : 'gray') : '<span class="faint">—</span>') + '</td>';
       h += '<td class="num">' + fmt(info.firstStart || p.started) + '</td>';
       h += '<td class="num plan-cell">' + planRange(p) + '</td>';
+      var smallCycle = projectSmallCycle(p), pilotCycle = projectPilotCycle(p);
       h += '<td class="num">' + fmt(projectKickDate(p)) + '</td>';
+      h += '<td class="num">' + fmt(projectSmallDate(p)) + '</td>';
       h += '<td class="num">' + fmt(projectPilotDate(p)) + '</td>';
       h += '<td class="num">' + fmt(p.actual) + '</td>';
       h += '<td>' + leftHTML(p) + '</td>';
+      h += '<td class="num">' + (smallCycle != null ? smallCycle + ' 天' : '—') + '</td>';
+      h += '<td class="num">' + (pilotCycle != null ? pilotCycle + ' 天' : '—') + '</td>';
       h += '<td class="num"><b>' + x.days + ' 天</b></td>';
       h += '<td>' + displayStatusChip(p) + '</td>';
       h += '<td class="nowrap">' + doneTag(p.done) + '</td>';
@@ -4030,6 +4057,20 @@ function poolAddRowHtml() {
     if (!p) return null;
     var info = projectWbsInfo(p.name);
     return info.pilotActual || p.pilotReview || null;
+  }
+
+  function projectSmallDate(p) {
+    if (!p) return null;
+    var info = projectWbsInfo(p.name);
+    return info.smallActual || p.smallReview || null;
+  }
+
+  function projectSmallCycle(p) {
+    return p ? projectWbsInfo(p.name).smallCycle : null;
+  }
+
+  function projectPilotCycle(p) {
+    return p ? projectWbsInfo(p.name).pilotCycle : null;
   }
 
   function allCycleProjects() {
@@ -4100,9 +4141,13 @@ function poolAddRowHtml() {
     h += '<dt>负责人</dt><dd>' + personTag(p.owner) + '</dd>';
     h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.firstStart || p.started || '') + '" data-pooledit="start" data-id="' + p.id + '"></dd>';
     h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.kickActual || p.founded || '') + '" data-pooledit="kick" data-id="' + p.id + '"></dd>';
+    h += '<dt>小试完成时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.smallActual || p.smallReview || '') + '" data-pooledit="small" data-id="' + p.id + '"></dd>';
     h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.pilotActual || p.pilotReview || '') + '" data-pooledit="pilot" data-id="' + p.id + '"></dd>';
     h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(p.plan || '') + '" data-pooledit="plan" data-id="' + p.id + '">' + (p.plan && p.done !== '已完成' ? ' <span class="faint">（' + (leftDays(p) < 0 ? '延期 ' + Math.abs(leftDays(p)) + ' 天' : '剩 ' + leftDays(p) + ' 天') + '）</span>' : '') + delayPlanLines(p) + '</dd>';
     h += '<dt>实际完成时间</dt><dd><input class="date-in" type="date" value="' + esc(p.actual || '') + '" data-pooledit="actual" data-id="' + p.id + '"></dd>';
+    var sc = projectSmallCycle(p), pc = projectPilotCycle(p);
+    h += '<dt>小试周期</dt><dd><span class="' + (sc != null ? 'days-done' : 'faint') + '">' + (sc != null ? sc + ' 天' : '—') + '</span></dd>';
+    h += '<dt>中试周期</dt><dd><span class="' + (pc != null ? 'days-done' : 'faint') + '">' + (pc != null ? pc + ' 天' : '—') + '</span></dd>';
     var dcycle = productDevCycle(p);
     if (dcycle != null) {
       h += '<dt>产品开发周期</dt><dd><span class="days-done">' + dcycle + ' 天</span></dd>';
@@ -4145,6 +4190,13 @@ function poolAddRowHtml() {
         if (kick) setOV('wbs', kick.taskKey, { actual: val || null, done: val ? '已完成' : kick.done });
       }
       if (key) { key.founded = val || null; APP.keyPatches[key.id] = cloneObj(key); }
+    } else if (kind === 'small') {
+      p.smallReview = val || null;
+      if (w) {
+        var small = flattenWbs(w).map(taskEff).filter(function (t) { return t.name.indexOf('小试技术评审') >= 0 || t.name.indexOf('TR3') >= 0; })[0];
+        if (small) setOV('wbs', small.taskKey, { actual: val || null, done: val ? '已完成' : small.done });
+      }
+      if (key) { key.smallReview = p.smallReview; APP.keyPatches[key.id] = cloneObj(key); }
     } else if (kind === 'pilot') {
       p.pilotReview = val || null;
       if (w) {
@@ -4181,9 +4233,13 @@ function poolAddRowHtml() {
     h += '<dt>负责人</dt><dd>' + personTag(k.owner) + '</dd>';
     h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.firstStart || k.started || '') + '" data-keyedit="start" data-id="' + k.id + '"></dd>';
     h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.kickActual || k.founded || '') + '" data-keyedit="kick" data-id="' + k.id + '"></dd>';
+    h += '<dt>小试完成时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.smallActual || k.smallReview || '') + '" data-keyedit="small" data-id="' + k.id + '"></dd>';
     h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.pilotActual || k.pilotReview || '') + '" data-keyedit="pilot" data-id="' + k.id + '"></dd>';
     h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.plan || '') + '" data-keyedit="plan" data-id="' + k.id + '">' + (k.plan && k.done !== '已完成' ? ' <span class="faint">（' + (leftDays(k) < 0 ? '延期 ' + Math.abs(leftDays(k)) + ' 天' : '剩 ' + leftDays(k) + ' 天') + '）</span>' : '') + delayPlanLines(k) + '</dd>';
     h += '<dt>实际完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.actual || '') + '" data-keyedit="actual" data-id="' + k.id + '"></dd>';
+    var ksc = projectSmallCycle(k), kpc = projectPilotCycle(k);
+    h += '<dt>小试周期</dt><dd><span class="' + (ksc != null ? 'days-done' : 'faint') + '">' + (ksc != null ? ksc + ' 天' : '—') + '</span></dd>';
+    h += '<dt>中试周期</dt><dd><span class="' + (kpc != null ? 'days-done' : 'faint') + '">' + (kpc != null ? kpc + ' 天' : '—') + '</span></dd>';
     var kcycle = productDevCycle(k);
     if (kcycle != null) {
       h += '<dt>产品开发周期</dt><dd><span class="days-done">' + kcycle + ' 天</span></dd>';
@@ -4224,6 +4280,13 @@ function poolAddRowHtml() {
       if (w) {
         var kick = flattenWbs(w).map(taskEff).filter(function (t) { return t.name.indexOf('项目立项') >= 0 || t.seq === '2.6'; })[0];
         if (kick) setOV('wbs', kick.taskKey, { actual: val || null, done: val ? '已完成' : '未完成' });
+      }
+    } else if (kind === 'small') {
+      k.smallReview = val || null;
+      if (p) { p.smallReview = k.smallReview; APP.poolPatches[p.id] = cloneObj(p); }
+      if (w) {
+        var small = flattenWbs(w).map(taskEff).filter(function (t) { return t.name.indexOf('小试技术评审') >= 0 || t.name.indexOf('TR3') >= 0; })[0];
+        if (small) setOV('wbs', small.taskKey, { actual: val || null, done: val ? '已完成' : '未完成' });
       }
     } else if (kind === 'pilot') {
       k.pilotReview = val || null;
