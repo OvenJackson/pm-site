@@ -2070,11 +2070,15 @@ function renderMonthlyWbsProgressPanel() {
       '<div class="k-value"><b>' + value + '</b><i>' + unit + '</i></div><div class="k-foot">' + foot + '</div></div>';
   }
 
-  function avgColorCycle() {
+  function colorCycleStats() {
     var list = D.colors.filter(function (c) { return c.done === '已完成' && c.request && c.finish; })
-      .map(function (c) { return diffDays(c.request, c.finish); }).filter(function (n) { return n != null; });
-    if (!list.length) return '—';
-    return Math.round(list.reduce(function (a, b) { return a + b; }, 0) / list.length);
+      .map(function (c) { return diffDays(c.request, c.finish); }).filter(function (n) { return n != null && n >= 0; });
+    if (!list.length) return { avg: '—', min: null, max: null };
+    return {
+      avg: Math.round(list.reduce(function (a, b) { return a + b; }, 0) / list.length),
+      min: Math.min.apply(null, list),
+      max: Math.max.apply(null, list)
+    };
   }
   function avgProjectCycle(list) {
     var vals = (list || []).filter(function (p) {
@@ -3148,15 +3152,18 @@ function outOrderedBalls(arr, prog) {
     var done = D.colors.filter(function (c) { return c.done === '已完成'; }).length;
     var doing = D.colors.filter(function (c) { return c.done !== '已完成' && c.status === '正常'; }).length;
     var paused = D.colors.filter(function (c) { return colorStatus(c) === '未开展'; }).length;
+    var open = D.colors.filter(function (c) { return c.done !== '已完成'; }).length;
+    var ccs = colorCycleStats();
 
     var h = '';
 
-    h += '<div class="kpis" style="grid-template-columns:repeat(5,minmax(0,1fr))">';
+    h += '<div class="kpis" style="grid-template-columns:repeat(6,minmax(0,1fr))">';
     h += kpi('配色需求', D.colors.length, '条', 'info', '01', '覆盖 ' + spus.length + ' 个 SPU');
     h += kpi('已完成', done, '条', 'ok', '02', '完成率 ' + pct(done, D.colors.length) + '%');
     h += kpi('进行中', doing, '条', 'warm', '03', '正常推进中的需求');
-    h += kpi('延期未完成', paused, '条', 'mute', '04', '尚未完成的延期配色需求');
-    h += kpi('平均周期', avgColorCycle(), '天', 'info', '05', '已完成配色需求平均周期');
+    h += kpi('未完成', open, '条', 'warm', '04', '尚未完成的配色需求');
+    h += kpi('延期未完成', paused, '条', 'mute', '05', '尚未完成的延期配色需求');
+    h += kpi('平均周期', ccs.avg, '天', 'info', '06', '最长 ' + (ccs.max == null ? '—' : ccs.max + ' 天') + ' · 最短 ' + (ccs.min == null ? '—' : ccs.min + ' 天'));
     h += '</div>';
 
     h += '<div class="toolbar"><div class="field no-caret"><input id="color-q" type="search" placeholder="搜索 SPU / 颜色 / 参考" value="' + esc(st.q) + '"></div>';
@@ -4593,9 +4600,25 @@ function poolAddRowHtml() {
     h += '<label>二轮测试完成时间<input type="date" name="confirm2Date" value="' + esc(o.confirm2Date || '') + '"></label>';
     h += '<label>确认引进时间<input type="date" name="adoptDate" value="' + esc(o.adoptDate || '') + '"></label>';
     h += '<label>实际完成时间<input type="date" name="actualDate" value="' + esc(o.actualDate || '') + '"></label>';
-    h += '<div class="form-actions"><button type="button" class="btn" data-act="close-drawer">关闭</button><button type="submit" class="btn primary">保存</button></div>';
+    h += '<div class="form-actions"><button type="button" class="btn danger-solid out-del-btn" id="outDrawerDel">删除</button><button type="button" class="btn" data-act="close-drawer">关闭</button><button type="submit" class="btn primary">保存</button></div>';
     h += '</form></div>';
     openDrawer('OUTSOURCING DETAIL', h);
+    $('#outDrawerDel').addEventListener('click', function () {
+      if (!confirm('确定删除“' + o.name + '”吗？删除后不可恢复。')) return;
+      APP.outsourceDeleted = APP.outsourceDeleted || [];
+      if (APP.outsourceDeleted.indexOf(id) < 0) APP.outsourceDeleted.push(id);
+      D.outsourcing = D.outsourcing.filter(function (x) { return x.id !== id; });
+      APP.outsourceAdded = (APP.outsourceAdded || []).filter(function (x) { return x && x.id !== id; });
+      delete APP.outsourcePatches[id];
+      delete APP.outsourceMoves[id];
+      Object.keys(APP.outOrder || {}).forEach(function (k) {
+        APP.outOrder[k] = (APP.outOrder[k] || []).filter(function (x) { return x !== id; });
+      });
+      appSave();
+      closeDrawer();
+      render();
+      toast('已删除该外协产品');
+    });
     $('#outDrawerForm').addEventListener('submit', function (ev) {
       ev.preventDefault();
       var el = this.elements;
