@@ -2441,6 +2441,9 @@ function renderOverviewCalendar() {
         if (key === 'phase') return p.phase || '';
         if (key === 'started') return projectWbsInfo(p.name).firstStart || p.started || null;
         if (key === 'plan') return p.plan || null;
+        if (isAccessoryProject(p)) {
+          if (key === 'founded' || key === 'small' || key === 'pilot' || key === 'smallcycle' || key === 'pilotcycle') return null;
+        }
         if (key === 'founded') return projectKickDate(p);
         if (key === 'small') return projectSmallDate(p);
         if (key === 'pilot') return projectPilotDate(p);
@@ -2505,21 +2508,22 @@ function renderOverviewCalendar() {
       h += '<td>' + (p.priority ? tag(p.priority, p.priority === 'P0' ? 'rust' : p.priority === 'P1' ? 'amber' : 'gray') : '<span class="faint">—</span>') + '</td>';
       var pinfo = projectWbsInfo(p.name);
       var pStart = pinfo.firstStart || p.started;
-      var pFound = projectKickDate(p);
-      var pSmall = projectSmallDate(p);
-      var pPilot = projectPilotDate(p);
-      var smallCycle = projectSmallCycle(p);
-      var pilotCycle = projectPilotCycle(p);
+      var accessory = isAccessoryProject(p);
+      var pFound = accessory ? null : projectKickDate(p);
+      var pSmall = accessory ? null : projectSmallDate(p);
+      var pPilot = accessory ? null : projectPilotDate(p);
+      var smallCycle = accessory ? null : projectSmallCycle(p);
+      var pilotCycle = accessory ? null : projectPilotCycle(p);
       var devCycle = productDevCycle(p);
       h += '<td class="num">' + fmt(pStart) + '</td>';
       h += '<td class="num plan-cell">' + planRange(p) + '</td>';
-      h += '<td class="num">' + fmt(pFound) + '</td>';
-      h += '<td class="num">' + fmt(pSmall) + '</td>';
-      h += '<td class="num">' + fmt(pPilot) + '</td>';
+      h += '<td class="num">' + (accessory ? '' : fmt(pFound)) + '</td>';
+      h += '<td class="num">' + (accessory ? '' : fmt(pSmall)) + '</td>';
+      h += '<td class="num">' + (accessory ? '' : fmt(pPilot)) + '</td>';
       h += '<td class="num">' + fmt(p.actual) + '</td>';
       h += '<td>' + leftHTML(p) + '</td>';
-      h += '<td class="num">' + (smallCycle != null ? smallCycle + ' 天' : '—') + '</td>';
-      h += '<td class="num">' + (pilotCycle != null ? pilotCycle + ' 天' : '—') + '</td>';
+      h += '<td class="num">' + (accessory ? '' : (smallCycle != null ? smallCycle + ' 天' : '—')) + '</td>';
+      h += '<td class="num">' + (accessory ? '' : (pilotCycle != null ? pilotCycle + ' 天' : '—')) + '</td>';
       h += '<td class="num">' + (devCycle != null ? devCycle + ' 天' : '—') + '</td>';
       h += '<td>' + displayStatusChip(p) + '</td>';
       h += '<td class="nowrap">' + doneTag(p.done) + '</td>';
@@ -4012,14 +4016,15 @@ function poolAddRowHtml() {
       h += '<td>' + (p.priority ? tag(p.priority, p.priority === 'P0' ? 'rust' : p.priority === 'P1' ? 'amber' : 'gray') : '<span class="faint">—</span>') + '</td>';
       h += '<td class="num">' + fmt(info.firstStart || p.started) + '</td>';
       h += '<td class="num plan-cell">' + planRange(p) + '</td>';
-      var smallCycle = projectSmallCycle(p), pilotCycle = projectPilotCycle(p);
-      h += '<td class="num">' + fmt(projectKickDate(p)) + '</td>';
-      h += '<td class="num">' + fmt(projectSmallDate(p)) + '</td>';
-      h += '<td class="num">' + fmt(projectPilotDate(p)) + '</td>';
+      var accessory = isAccessoryProject(p);
+      var smallCycle = accessory ? null : projectSmallCycle(p), pilotCycle = accessory ? null : projectPilotCycle(p);
+      h += '<td class="num">' + (accessory ? '' : fmt(projectKickDate(p))) + '</td>';
+      h += '<td class="num">' + (accessory ? '' : fmt(projectSmallDate(p))) + '</td>';
+      h += '<td class="num">' + (accessory ? '' : fmt(projectPilotDate(p))) + '</td>';
       h += '<td class="num">' + fmt(p.actual) + '</td>';
       h += '<td>' + leftHTML(p) + '</td>';
-      h += '<td class="num">' + (smallCycle != null ? smallCycle + ' 天' : '—') + '</td>';
-      h += '<td class="num">' + (pilotCycle != null ? pilotCycle + ' 天' : '—') + '</td>';
+      h += '<td class="num">' + (accessory ? '' : (smallCycle != null ? smallCycle + ' 天' : '—')) + '</td>';
+      h += '<td class="num">' + (accessory ? '' : (pilotCycle != null ? pilotCycle + ' 天' : '—')) + '</td>';
       h += '<td class="num"><b>' + x.days + ' 天</b></td>';
       h += '<td>' + displayStatusChip(p) + '</td>';
       h += '<td class="nowrap">' + doneTag(p.done) + '</td>';
@@ -4046,6 +4051,8 @@ function poolAddRowHtml() {
     var modal = document.querySelector('.modal');
     if (modal) modal.classList.add('wide');
   }
+
+  function isAccessoryProject(p) { return !!p && p.type === '配件'; }
 
   function projectKickDate(p) {
     if (!p) return null;
@@ -4081,7 +4088,7 @@ function poolAddRowHtml() {
   }
 
   function productDevCycle(p) {
-    if (!p) return null;
+    if (!p || isAccessoryProject(p)) return null;
     var start = projectKickDate(p), end = projectPilotDate(p);
     if (!start || !end) return null;
     var d = diffDays(start, end);
@@ -4090,7 +4097,7 @@ function poolAddRowHtml() {
 
   function productCycleStats(list) {
     var arr = (list || []).map(function (p) { return { p: p, days: productDevCycle(p) }; })
-      .filter(function (x) { return x.days != null; })
+      .filter(function (x) { return x.days != null && !isAccessoryProject(x.p); })
       .sort(function (a, b) { return b.days - a.days || String(a.p.name).localeCompare(String(b.p.name), 'zh'); });
     if (!arr.length) return { list: arr, avg: '—', max: null, min: null };
     var sum = arr.reduce(function (a, x) { return a + x.days; }, 0);
@@ -4140,14 +4147,18 @@ function poolAddRowHtml() {
     h += '<div class="drawer-section"><div class="ds-title">项目信息</div><div class="drawer-edit-hint">日期字段可直接编辑，保存后同步至项目池与重点项目</div><dl class="kv">';
     h += '<dt>负责人</dt><dd>' + personTag(p.owner) + '</dd>';
     h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.firstStart || p.started || '') + '" data-pooledit="start" data-id="' + p.id + '"></dd>';
-    h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.kickActual || p.founded || '') + '" data-pooledit="kick" data-id="' + p.id + '"></dd>';
-    h += '<dt>小试完成时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.smallActual || p.smallReview || '') + '" data-pooledit="small" data-id="' + p.id + '"></dd>';
-    h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.pilotActual || p.pilotReview || '') + '" data-pooledit="pilot" data-id="' + p.id + '"></dd>';
+    if (!isAccessoryProject(p)) {
+      h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.kickActual || p.founded || '') + '" data-pooledit="kick" data-id="' + p.id + '"></dd>';
+      h += '<dt>小试完成时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.smallActual || p.smallReview || '') + '" data-pooledit="small" data-id="' + p.id + '"></dd>';
+      h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.pilotActual || p.pilotReview || '') + '" data-pooledit="pilot" data-id="' + p.id + '"></dd>';
+    }
     h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(p.plan || '') + '" data-pooledit="plan" data-id="' + p.id + '">' + (p.plan && p.done !== '已完成' ? ' <span class="faint">（' + (leftDays(p) < 0 ? '延期 ' + Math.abs(leftDays(p)) + ' 天' : '剩 ' + leftDays(p) + ' 天') + '）</span>' : '') + delayPlanLines(p) + '</dd>';
     h += '<dt>实际完成时间</dt><dd><input class="date-in" type="date" value="' + esc(p.actual || '') + '" data-pooledit="actual" data-id="' + p.id + '"></dd>';
-    var sc = projectSmallCycle(p), pc = projectPilotCycle(p);
-    h += '<dt>小试周期</dt><dd><span class="' + (sc != null ? 'days-done' : 'faint') + '">' + (sc != null ? sc + ' 天' : '—') + '</span></dd>';
-    h += '<dt>中试周期</dt><dd><span class="' + (pc != null ? 'days-done' : 'faint') + '">' + (pc != null ? pc + ' 天' : '—') + '</span></dd>';
+    if (!isAccessoryProject(p)) {
+      var sc = projectSmallCycle(p), pc = projectPilotCycle(p);
+      h += '<dt>小试周期</dt><dd><span class="' + (sc != null ? 'days-done' : 'faint') + '">' + (sc != null ? sc + ' 天' : '—') + '</span></dd>';
+      h += '<dt>中试周期</dt><dd><span class="' + (pc != null ? 'days-done' : 'faint') + '">' + (pc != null ? pc + ' 天' : '—') + '</span></dd>';
+    }
     var dcycle = productDevCycle(p);
     if (dcycle != null) {
       h += '<dt>产品开发周期</dt><dd><span class="days-done">' + dcycle + ' 天</span></dd>';
@@ -4232,14 +4243,18 @@ function poolAddRowHtml() {
     h += '<div class="drawer-section"><div class="ds-title">项目信息</div><div class="drawer-edit-hint">日期字段可直接编辑，保存后同步至项目池与重点项目</div><dl class="kv">';
     h += '<dt>负责人</dt><dd>' + personTag(k.owner) + '</dd>';
     h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.firstStart || k.started || '') + '" data-keyedit="start" data-id="' + k.id + '"></dd>';
-    h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.kickActual || k.founded || '') + '" data-keyedit="kick" data-id="' + k.id + '"></dd>';
-    h += '<dt>小试完成时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.smallActual || k.smallReview || '') + '" data-keyedit="small" data-id="' + k.id + '"></dd>';
-    h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.pilotActual || k.pilotReview || '') + '" data-keyedit="pilot" data-id="' + k.id + '"></dd>';
+    if (!isAccessoryProject(k)) {
+      h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.kickActual || k.founded || '') + '" data-keyedit="kick" data-id="' + k.id + '"></dd>';
+      h += '<dt>小试完成时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.smallActual || k.smallReview || '') + '" data-keyedit="small" data-id="' + k.id + '"></dd>';
+      h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.pilotActual || k.pilotReview || '') + '" data-keyedit="pilot" data-id="' + k.id + '"></dd>';
+    }
     h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.plan || '') + '" data-keyedit="plan" data-id="' + k.id + '">' + (k.plan && k.done !== '已完成' ? ' <span class="faint">（' + (leftDays(k) < 0 ? '延期 ' + Math.abs(leftDays(k)) + ' 天' : '剩 ' + leftDays(k) + ' 天') + '）</span>' : '') + delayPlanLines(k) + '</dd>';
     h += '<dt>实际完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.actual || '') + '" data-keyedit="actual" data-id="' + k.id + '"></dd>';
-    var ksc = projectSmallCycle(k), kpc = projectPilotCycle(k);
-    h += '<dt>小试周期</dt><dd><span class="' + (ksc != null ? 'days-done' : 'faint') + '">' + (ksc != null ? ksc + ' 天' : '—') + '</span></dd>';
-    h += '<dt>中试周期</dt><dd><span class="' + (kpc != null ? 'days-done' : 'faint') + '">' + (kpc != null ? kpc + ' 天' : '—') + '</span></dd>';
+    if (!isAccessoryProject(k)) {
+      var ksc = projectSmallCycle(k), kpc = projectPilotCycle(k);
+      h += '<dt>小试周期</dt><dd><span class="' + (ksc != null ? 'days-done' : 'faint') + '">' + (ksc != null ? ksc + ' 天' : '—') + '</span></dd>';
+      h += '<dt>中试周期</dt><dd><span class="' + (kpc != null ? 'days-done' : 'faint') + '">' + (kpc != null ? kpc + ' 天' : '—') + '</span></dd>';
+    }
     var kcycle = productDevCycle(k);
     if (kcycle != null) {
       h += '<dt>产品开发周期</dt><dd><span class="days-done">' + kcycle + ' 天</span></dd>';
