@@ -469,6 +469,15 @@
     APP.purgedNames = (APP.purgedNames || []).filter(function (n) { return n !== name; });
     APP.unkeyed = (APP.unkeyed || []).filter(function (n) { return n !== name; });
   }
+  function dedupeAddedPool() {
+    var seen = {}, out = [];
+    (APP.poolAdded || []).slice().reverse().forEach(function (p) {
+      if (!p || seen[p.name]) return;
+      seen[p.name] = true;
+      out.push(p);
+    });
+    APP.poolAdded = out.reverse();
+  }
   function reviveAddedNames() {
     var added = {};
     (APP.poolAdded || []).forEach(function (p) { if (p && p.name) added[p.name] = true; });
@@ -481,6 +490,7 @@
   function isShortType(t) { return t === '原料替代' || t === '性能优化'; }
 
   function applyCustomData() {
+    dedupeAddedPool();
     reviveAddedNames();
     var recycleIds = {};
     (APP.recycle || []).forEach(function (r) { if (r && r.project) recycleIds[r.project.id] = true; });
@@ -500,6 +510,12 @@
       var p = D.pool.filter(function (x) { return x.id === id; })[0];
       if (p) Object.assign(p, APP.poolPatches[id]);
     });
+    var seenPoolNames = {};
+    D.pool = D.pool.slice().reverse().filter(function (p) {
+      if (!p || seenPoolNames[p.name]) return false;
+      seenPoolNames[p.name] = true;
+      return true;
+    }).reverse();
     (APP.outsourceAdded || []).forEach(function (o) {
       if (o && !D.outsourcing.some(function (x) { return x.id === o.id; })) D.outsourcing.push(cloneObj(o));
     });
@@ -1000,9 +1016,9 @@
     (APP.wbsDeleted || []).forEach(function (n) { wbsGone[n] = true; });
     Object.keys(APP.wbsHidden || {}).forEach(function (n) { wbsHidden[n] = true; });
 
-    D_ALL.pool = D_ALL.pool.filter(function (p) { return !recycleIds[p.id] && !purgedIds[p.id] && !recycleNames[p.name] && !purgedNames[p.name]; });
+    D_ALL.pool = D_ALL.pool.filter(function (p) { return !recycleIds[p.id] && !purgedIds[p.id] && !purgedNames[p.name]; });
     D_ALL.keyProjects = D_ALL.keyProjects.filter(function (k) {
-      return !recycleIds[k.id] && !purgedIds[k.id] && !recycleNames[k.name] && !purgedNames[k.name] && !keyGone[k.name] && !keyGone[k.id];
+      return !recycleIds[k.id] && !purgedIds[k.id] && !purgedNames[k.name] && !keyGone[k.name] && !keyGone[k.id];
     });
     D_ALL.colors = D_ALL.colors.filter(function (c) { return !colorGone[c.id]; });
     D_ALL.outsourcing = D_ALL.outsourcing.filter(function (o) { return !outGone[o.id]; });
