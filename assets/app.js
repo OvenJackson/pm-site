@@ -464,6 +464,16 @@
     Object.keys(onlineApp).forEach(function (k) { APP[k] = onlineApp[k]; });
   }
   function appSave() { touchSave(); try { localStorage.setItem(APP_KEY, JSON.stringify(APP)); } catch (e) {} scheduleServerSave(); scheduleFileSave(); scheduleOnlineSave(); }
+  function revivePurgedName(name) {
+    if (!name) return;
+    APP.purgedNames = (APP.purgedNames || []).filter(function (n) { return n !== name; });
+    APP.unkeyed = (APP.unkeyed || []).filter(function (n) { return n !== name; });
+  }
+  function reviveAddedNames() {
+    var added = {};
+    (APP.poolAdded || []).forEach(function (p) { if (p && p.name) added[p.name] = true; });
+    APP.purgedNames = (APP.purgedNames || []).filter(function (n) { return !added[n]; });
+  }
   function cloneObj(o) { return JSON.parse(JSON.stringify(o)); }
   function uid(prefix) { return (prefix || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
@@ -471,6 +481,7 @@
   function isShortType(t) { return t === '原料替代' || t === '性能优化'; }
 
   function applyCustomData() {
+    reviveAddedNames();
     var recycleIds = {};
     (APP.recycle || []).forEach(function (r) { if (r && r.project) recycleIds[r.project.id] = true; });
     var purgedIds = {};
@@ -535,6 +546,12 @@
         D.keyProjects.push(poolToKey(p));
       }
     });
+    var seenKeyNames = {};
+    D.keyProjects = D.keyProjects.slice().reverse().filter(function (k) {
+      if (seenKeyNames[k.name]) return false;
+      seenKeyNames[k.name] = true;
+      return true;
+    }).reverse();
 
     Object.keys(APP.mapPlan || {}).forEach(function (name) {
       D.pool.forEach(function (p) { if (p.name === name) p.plan = APP.mapPlan[name]; });
@@ -2597,6 +2614,7 @@ function renderMonthlyWbsProgressPanel() {
       var canGen = !!(data.plan && data.months && data.anchor && data.anchorDate);
       var gen = (data.genWbs || data.isKey) && canGen;
       var p = { id: uid('p'), type: data.type, status: data.status, done: '未完成', name: data.name, must: '□', owner: data.owner, founded: TODAY, started: TODAY, plan: data.plan || null, actual: null, priority: data.priority, phase: '', note: data.note, isKey: !!data.isKey };
+      revivePurgedName(data.name);
       D.pool.push(p);
       APP.poolAdded.push(cloneObj(p));
       if (data.isKey) ensureKey(p);
@@ -4001,6 +4019,7 @@ function poolAddRowHtml() {
           must: '□', owner: d.owner, founded: TODAY, started: TODAY, plan: d.plan,
           actual: null, priority: d.priority, phase: '', note: d.note, isKey: !!d.isKey
         };
+        revivePurgedName(d.name);
         D.pool.push(p);
         APP.poolAdded.push(cloneObj(p));
         if (d.isKey) ensureKey(p);
@@ -4016,6 +4035,7 @@ function poolAddRowHtml() {
     if (mode === 'pool-add') {
       if (D.pool.some(function (x) { return x.name === data.name; })) { toast('已存在同名项目，请更换项目名称'); return; }
       var p = { id: uid('p'), type: data.type, status: data.status || '未开展', done: '未完成', name: data.name, must: '□', owner: data.owner, founded: TODAY, started: TODAY, plan: data.plan || null, actual: null, priority: data.priority, phase: '', note: data.note, isKey: !!data.isKey };
+      revivePurgedName(data.name);
       D.pool.push(p);
       APP.poolAdded.push(cloneObj(p));
       if (data.isKey) ensureKey(p);
