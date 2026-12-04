@@ -2223,7 +2223,8 @@ function renderMonthlyWbsProgressPanel() {
     var keyOpen = D.keyProjects.filter(function (k) { return k.done !== '已完成' && k.status !== '取消'; }).length;
     var keyRiskN = D.keyProjects.filter(keyRiskInfo).length;
 
-    var h = '<div class="page-head"><div><h2>26—27 年重点项目规划</h2>';
+    var mapPlanTitle = state.year ? state.year + '年重点项目规划' : '所有重点项目规划';
+    var h = '<div class="page-head"><div><h2>' + mapPlanTitle + '</h2>';
     h += '</div>';
     h += '<div class="head-meta"><div><span>重点项目</span><b>' + D.keyProjects.length + '</b></div><div><span>未完成</span><b>' + keyOpen + '</b></div><div><span>延期与风险</span><b>' + keyRiskN + '</b></div><div><span>平均开发周期</span><b>' + productCycleStats(D.keyProjects).avg + ' 天</b></div></div></div>';
 
@@ -2804,7 +2805,7 @@ function renderMonthlyWbsProgressPanel() {
     var riskN = D.keyProjects.filter(function (k) { return displayStatus(k).key === 'risk'; }).length;
     var delayN = D.keyProjects.filter(function (k) { return displayStatus(k).key === 'delay'; }).length;
 
-    var h = '<div class="page-head"><div><h2>确认开展的重点监控项目</h2><p>与 WBS 拆解联动，显示任务完成率、下一任务与关键节点。</p></div><div class="head-meta"><div><span>重点项目</span><b>' + D.keyProjects.length + '</b></div><div><span>未完成</span><b>' + keyOpenN + '</b></div><div><span>延期风险</span><b>' + riskN + '</b></div><div><span>延期</span><b>' + delayN + '</b></div><div><span>平均开发周期</span><b>' + productCycleStats(D.keyProjects).avg + ' 天</b></div></div></div>';
+    var h = '<div class="page-head"><div><h2>确认开展的重点监控项目</h2></div><div class="head-meta"><div><span>重点项目</span><b>' + D.keyProjects.length + '</b></div><div><span>未完成</span><b>' + keyOpenN + '</b></div><div><span>延期风险</span><b>' + riskN + '</b></div><div><span>延期</span><b>' + delayN + '</b></div><div><span>平均开发周期</span><b>' + productCycleStats(D.keyProjects).avg + ' 天</b></div></div></div>';
 
     h += '<div class="toolbar">';
     h += '<div class="field no-caret"><input id="key-q" type="search" placeholder="搜索项目 / 负责人" value="' + esc(st.q) + '"></div>';
@@ -2846,7 +2847,19 @@ function renderMonthlyWbsProgressPanel() {
       h += '<div class="ov-statusline">' + displayStatusChip(k) + doneTag(k.done) + '</div>';
       h += '<span class="plan-chip">计划完成 ' + fmt(k.plan) + '</span>' + delayPlanLines(k);
       if (k.done === '已完成') h += '<span class="plan-chip">实际完成 ' + fmt(k.actual) + '</span>';
-      h += '<span class="mr-days ' + (keyRiskInfo(k) ? 'hot' : '') + '">' + (k.done === '已完成' ? leftHTML(k) : d == null ? '未设定计划' : d < 0 ? '延期 ' + Math.abs(d) + ' 天' : '剩 ' + d + ' 天') + '</span>';
+      if (k.done !== '已完成') {
+        h += '<span class="mr-days ' + (keyRiskInfo(k) ? 'hot' : '') + '">' + (d == null ? '未设定计划' : d < 0 ? '延期 ' + Math.abs(d) + ' 天' : '剩 ' + d + ' 天') + '</span>';
+      }
+      if (!isAccessoryProject(k)) {
+        var devCycle = productDevCycle(k);
+        var smallCycle = projectSmallCycle(k);
+        var pilotCycle = projectPilotCycle(k);
+        h += '<div class="kc-cycle-stats">';
+        h += '<div>小试周期：<b>' + (smallCycle != null ? smallCycle + '天' : '—') + '</b></div>';
+        h += '<div>中试周期：<b>' + (pilotCycle != null ? pilotCycle + '天' : '—') + '</b></div>';
+        if (devCycle != null) h += '<div>产品开发周期：<b>' + devCycle + '天</b></div>';
+        h += '</div>';
+      }
       h += '<span class="row-actions"><button data-act="edit-key" data-id="' + k.id + '">编辑</button><button data-act="del-key" data-id="' + k.id + '">删除</button></span>';
       h += '</div></div>';
     });
@@ -3403,13 +3416,22 @@ function outOrderedBalls(arr, prog) {
     var y = +month.slice(0, 4), mo = +month.slice(5, 7);
     var start = month + '-01', end = iso(new Date(y, mo, 0));
     var rows = [];
+    var delayMap = {};
     D.wbs.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'zh'); }).forEach(function (w) {
       var wm = wbsProjectMeta(w.name);
       sortedPhases(w).forEach(function (ph) {
         ph.tasks.map(taskEff).forEach(function (t) {
           var due = t.end || t.start;
-          if (!due) return;
-          if (due < start || due > end) return;
+          var inMonth = !!(due && due >= start && due <= end);
+          if (!inMonth && t.taskKey) {
+            if (!delayMap[w.name]) delayMap[w.name] = delayedTaskMap(w.name);
+            var views = delayMap[w.name][t.taskKey] || [];
+            inMonth = views.some(function (v) {
+              var vd = v.end || v.start;
+              return !!vd && vd >= start && vd <= end;
+            });
+          }
+          if (!inMonth) return;
           rows.push({ w: w, ph: ph, t: t, wm: wm });
         });
       });
