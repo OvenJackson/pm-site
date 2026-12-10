@@ -1130,3 +1130,32 @@ th.sortable.sorted .sort-ind{opacity:1;color:var(--brand)}
 .ov-cycle-ball{width:116px;height:116px;padding:8px 6px}
 .ov-cycle-merged .ov-cycle-ball-metrics span{font-size:8.5px;line-height:1.35;color:#111}
 .ov-cycle-merged .ov-cycle-ball-metrics em{font-size:9.5px;color:#111;font-weight:600}
+
+.ov-cycle-bar-label{color:#111}
+
+/* 产品开发周期 · 三模块 */
+.ov-cycle-metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ov-cycle-metric-card{background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px;padding:10px 8px;text-align:center;min-width:0}
+.ov-cycle-metric-title{font-size:10.5px;font-weight:600;color:#111;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-cycle-metric-range{font-size:8px;color:var(--text-2);line-height:1.5;display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:1px 2px}
+.ov-cycle-metric-range b{font-size:10.5px;font-weight:600;color:#111;margin-right:1px}
+.ov-cycle-metric-range i{font-style:normal;color:var(--text-3);margin:0 1px}
+.ov-cycle-metric-avg{margin-top:7px;padding-top:6px;border-top:1px dashed var(--line-2);font-size:9px;color:var(--text-2);white-space:nowrap}
+.ov-cycle-metric-avg b{font-size:12px;font-weight:600;color:#111}
+@media (max-width:640px){.ov-cycle-metric-grid{grid-template-columns:1fr}}
+
+.ov-cycle-metric-card:nth-child(1){background:#EAF3FB;border-color:#BFD8EE}
+.ov-cycle-metric-card:nth-child(2){background:#FBF2E3;border-color:#E7CFA6}
+.ov-cycle-metric-card:nth-child(3){background:#EAF4E8;border-color:#C9E2C5}
+
+/* 产品开发周期三模块配色 */
+.ov-cycle-metric-product{--mc:#0078D4;--mcbg:#EAF4FC}
+.ov-cycle-metric-small{--mc:#8764B8;--mcbg:#F4EFFA}
+.ov-cycle-metric-pilot{--mc:#107C10;--mcbg:#EDF7ED}
+.ov-cycle-metric-card{background:var(--mcbg);border-top:3px solid var(--mc)}
+.ov-cycle-metric-card .ov-cycle-metric-title{color:var(--mc)}
+.ov-cycle-metric-card .ov-cycle-metric-range b,
+.ov-cycle-metric-card .ov-cycle-metric-avg b{color:var(--mc)}
+
+.ov-cycle-metric-card .ov-cycle-metric-range,.ov-cycle-metric-card .ov-cycle-metric-avg{font-size:9px}
+.ov-cycle-metric-card .ov-cycle-metric-range b,.ov-cycle-metric-card .ov-cycle-metric-avg b{font-size:11.5px}

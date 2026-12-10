@@ -2021,33 +2021,15 @@ function renderOverviewCalendar() {
     ].map(function (m) {
       return Object.assign({ key: m.key, label: m.label, short: m.short }, cycleStageStat(filtered.map(m.fn).filter(function (n) { return n != null; })));
     });
-    var scaleMax = { product: 1, small: 1, pilot: 1 };
-    metrics.forEach(function (m) { if (m.max != null) scaleMax[m.key] = Math.max(1, m.max); });
-    var label = selected.length ? '筛选项目' : '全部项目';
-    var tipParts = [selected.length ? ('筛选类型：' + selected.join('、')) : '全部项目'];
-    metrics.forEach(function (m) {
-      tipParts.push(m.label + '：均 ' + (m.avg == null ? '—' : m.avg) + ' 天 · 最长 ' + (m.max == null ? '—' : m.max) + ' 天 · 最短 ' + (m.min == null ? '—' : m.min) + ' 天');
-    });
-    function side(kind) {
-      var h = '<div class="ov-cycle-side ' + kind + '">';
-      metrics.forEach(function (m) {
-        var val = kind === 'left' ? m.max : m.min;
-        var w = val == null ? 0 : Math.max(4, Math.round(val / (scaleMax[m.key] || 1) * 100));
-        h += '<div class="ov-cycle-bar-item"><div class="ov-cycle-bar" title="' + esc(m.label + ' · ' + (kind === 'left' ? '最长 ' : '最短 ') + (val == null ? '—' : val + ' 天')) + '"><div class="ov-cycle-track"><i style="width:' + w + '%"></i></div></div>' +
-          '<span class="ov-cycle-bar-label">' + esc(m.short + '：' + (val == null ? '—' : val) + (kind === 'left' ? 'Max' : 'Min')) + '</span></div>';
-      });
-      h += '</div>';
-      return h;
-    }
-    var ball = '<div class="ov-cycle-ball"><div class="ov-cycle-ball-metrics">' +
-      metrics.map(function (m) { return '<span>' + m.short + ' <em>' + (m.avg == null ? '—' : m.avg) + '</em>天</span>'; }).join('') +
-      '</div></div>';
-    var chart = metrics.some(function (m) { return m.avg != null || m.max != null; })
-      ? '<div class="ov-cycle-type-row ov-cycle-merged" title="' + esc(tipParts.join('\n')) + '">' + side('left') + ball + side('right') + '</div>'
-      : '<div class="empty" style="padding:12px 0">暂无周期数据</div>';
+    var cards = '<div class="ov-cycle-metric-grid">' + metrics.map(function (m) {
+      return '<div class="ov-cycle-metric-card ov-cycle-metric-' + m.key + '">' +
+        '<div class="ov-cycle-metric-title">' + m.label + '</div>' +
+        '<div class="ov-cycle-metric-range"><span>最长 <b>' + (m.max == null ? '—' : m.max) + '</b>Max</span><i>/</i><span>最短 <b>' + (m.min == null ? '—' : m.min) + '</b>Min</span></div>' +
+        '<div class="ov-cycle-metric-avg">平均 <b>' + (m.avg == null ? '—' : m.avg) + ' 天</b></div>' +
+        '</div>';
+    }).join('') + '</div>';
     var filter = multiField('ov-cycle-type', '全部类型', allTypes.map(function (t) { return [t, t]; }), selected);
-    var sectionTitle = selected.length ? '已筛选项目周期' : '全部项目周期';
-    return '<div class="panel ov-cycle-panel"><div class="panel-head"><div class="ph-l"><h3>产品开发周期</h3></div><div class="ph-r ov-cycle-filter">' + filter + resetBtn('cycle') + '</div></div><div class="panel-body ov-cycle-body"><div class="ov-cycle-section"><div class="ov-cycle-section-title">' + sectionTitle + '</div><div class="ov-cycle-types">' + chart + '</div></div></div></div>';
+    return '<div class="panel ov-cycle-panel"><div class="panel-head"><div class="ph-l"><h3>周期</h3></div><div class="ph-r ov-cycle-filter">' + filter + resetBtn('cycle') + '</div></div><div class="panel-body ov-cycle-body">' + cards + '</div></div>';
   }
 function renderMonthlyWbsProgressPanel() {
     var months = D.meta.months || [];
