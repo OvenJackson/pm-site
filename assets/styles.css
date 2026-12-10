@@ -1163,3 +1163,13 @@ th.sortable.sorted .sort-ind{opacity:1;color:var(--brand)}
 .ov-cycle-metric-card{cursor:pointer;transition:transform .15s,box-shadow .15s,filter .15s}
 .ov-cycle-metric-card:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(15,23,42,.1);filter:brightness(1.01)}
 .ov-cycle-metric-card:active{transform:translateY(0)}
+
+/* 年度 MAP 项目删除 */
+.map-chip .map-chip-del{
+  display:none;position:absolute;top:2px;right:2px;width:15px;height:15px;border-radius:50%;
+  align-items:center;justify-content:center;background:rgba(17,17,17,.72);color:#fff;
+  font-size:12px;line-height:1;font-family:Arial,sans-serif;z-index:6;cursor:pointer;
+  box-shadow:0 1px 2px rgba(0,0,0,.18)
+}
+.map-chip:hover .map-chip-del{display:flex}
+.map-chip .map-chip-del:hover{background:#C42B1C}

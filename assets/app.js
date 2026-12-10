@@ -2508,7 +2508,8 @@ function renderMonthlyWbsProgressPanel() {
       ' · 优先级 ' + (k.priority || '—') + '\n计划完成 ' + dateTxt + delayTxt +
       (k.done === '已完成' ? '\n已完成' + (k.actual ? '（实际 ' + fmt(k.actual) + '）' : '') : '');
     return '<button class="map-chip kg-chip ' + st + '" data-act="open-key" data-id="' + esc(k.id) + '" data-maptype="' + esc(k.type) + '" title="' + esc(title) + '">' +
-      delayName((k.done === '已完成' ? '✓ ' : '') + k.name, k) + '</button>';
+      delayName((k.done === '已完成' ? '✓ ' : '') + k.name, k) +
+      '<span class="map-chip-del" data-act="del-key" data-id="' + esc(k.id) + '" title="取消重点项目">×</span></button>';
   }
 
   function mapDelayChip(k, count, plan) {
@@ -5361,6 +5362,7 @@ function poolAddRowHtml() {
       $$('.map-chip').forEach(function (chip) {
         chip.addEventListener('pointerdown', function (ev) {
           if (chip.hasAttribute('data-delay-clone')) return;
+          if (ev.target.closest && ev.target.closest('.map-chip-del')) return;
           if (ev.button != null && ev.button !== 0) return;
           mapDrag = { id: chip.getAttribute('data-id'), type: chip.getAttribute('data-maptype'), x: ev.clientX, y: ev.clientY, moved: false, chip: chip };
           try { chip.setPointerCapture(ev.pointerId); } catch (e) {}
