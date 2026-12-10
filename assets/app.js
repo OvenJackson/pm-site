@@ -963,11 +963,15 @@
   function projectAllDates(p) {
     var out = [];
     ['founded', 'started', 'plan', 'actual', 'smallReview', 'pilotReview'].forEach(function (k) { if (p[k]) out.push(p[k]); });
+    delayRecordsOf(p).forEach(function (r) { if (r && r.plan) out.push(r.plan); });
     return out.concat(allWbsDates(allWbsByName(p.name)));
   }
   function projectMatchesYear(p) {
     if (!state.year) return true;
-    return yearDatesMatch(projectAllDates(p), p.done === '已完成', p.actual);
+    if (!p.plan) return true;
+    var y = +state.year;
+    if (yearNum(p.plan) === y) return true;
+    return delayRecordsOf(p).some(function (r) { return r && r.plan && yearNum(r.plan) === y; });
   }
   function wbsMatchesYear(w) {
     if (!state.year) return true;
@@ -2224,6 +2228,15 @@ function renderMonthlyWbsProgressPanel() {
     return 'active';
   }
 
+  function mapDelayInfo(k) {
+    if (!k || k.done === '已完成') return null;
+    var all = delayRecordsOf(k);
+    var recs = all.filter(function (r) { return r && r.plan; });
+    if (!recs.length) return null;
+    var latest = recs.reduce(function (a, b) { return String(a.plan) >= String(b.plan) ? a : b; });
+    return { plan: latest.plan, count: all.length };
+  }
+
   function viewMap() {
     var st = state.map;
     var q = (st.q || '').toLowerCase();
@@ -2250,7 +2263,9 @@ function renderMonthlyWbsProgressPanel() {
     var months = D.meta.months;
     var hasUndef = list.some(function (k) {
       var mk = monthKeyOf(k.plan);
-      return !mk || !months.some(function (m) { return m.key.replace('-', '.') === mk; });
+      if (!mk) return true;
+      if (months.some(function (m) { return m.key.replace('-', '.') === mk; })) return false;
+      return !state.year;
     });
     var curIdx = months.findIndex(function (m) { return m.label.replace('.', '-') === currentMonthKey(); });
     var keyOpen = D.keyProjects.filter(function (k) { return k.done !== '已完成' && k.status !== '取消'; }).length;
@@ -2318,25 +2333,31 @@ function renderMonthlyWbsProgressPanel() {
             var ak = monthKeyOf(k.actual);
             ci = ak ? months.findIndex(function (m) { return m.label.replace('.', '-') === ak; }) : -1;
           }
-          if (ci < 0) undef.push(k); else cells[ci].push(k);
+          if (ci < 0) { if (!state.year || !k.plan) undef.push(k); } else cells[ci].push(k);
+          var di = mapDelayInfo(k);
+          if (di) {
+            var dmk = monthKeyOf(di.plan);
+            var dci = dmk ? months.findIndex(function (m) { return m.label.replace('.', '-') === dmk; }) : -1;
+            if (dci >= 0) cells[dci].push({ clone: true, k: k, count: di.count, plan: di.plan });
+          }
         });
         cells.forEach(function (items, ci) {
           h += '<div class="map-cell ' + ((ci + 1) % 3 === 0 ? 'q-end ' : '') + (ci === curIdx ? 'now' : '') + '" data-maptype="' + esc(g.type) + '" data-month="' + esc(months[ci].label) + '" style="grid-row:' + r + ';grid-column:' + (ci + 2) + '">';
-          items.forEach(function (k) {
-            h += mapChip(k);
+          items.forEach(function (it) {
+            h += (it && it.clone) ? mapDelayChip(it.k, it.count, it.plan) : mapChip(it);
           });
           h += '</div>';
         });
         if (hasUndef) {
           h += '<div class="map-cell" style="grid-row:' + r + ';grid-column:' + (months.length + 2) + '">';
-          undef.forEach(function (k) { h += mapChip(k); });
+          undef.forEach(function (it) { h += (it && it.clone) ? mapDelayChip(it.k, it.count, it.plan) : mapChip(it); });
           h += '</div>';
         }
       });
       h += '</div></div>';
     }
 
-    h += '<div class="map-foot"><span>提示：项目按“计划完成时间”所在月份落位；颜色表示项目状态，悬停可查看负责人、优先级与具体日期。计划时间早于 2026.01、晚于 2027.04 或未填写的项目归入“窗口外 / 待定”；已完成项目若计划时间在窗口外，则按实际完成月份落位。</span><span>共 ' + D.keyProjects.length + ' 个重点项目 · 横向滚动查看 2026.01 — 2027.04</span></div>';
+    h += '<div class="map-foot"><span>提示：项目按“计划完成时间”所在月份落位；延期项目会在最新延期计划完成月份生成深红色灰白底纹分身，右上角角标为延期次数，项目完成后分身消失。计划时间早于 2026.01、晚于 2027.04 或未填写的项目归入“窗口外 / 待定”；已完成项目若计划时间在窗口外，则按实际完成月份落位。</span><span>共 ' + D.keyProjects.length + ' 个重点项目 · 横向滚动查看 2026.01 — 2027.04</span></div>';
     return h;
   }
 
@@ -2350,6 +2371,14 @@ function renderMonthlyWbsProgressPanel() {
       (k.done === '已完成' ? '\n已完成' + (k.actual ? '（实际 ' + fmt(k.actual) + '）' : '') : '');
     return '<button class="map-chip kg-chip ' + st + '" data-act="open-key" data-id="' + esc(k.id) + '" data-maptype="' + esc(k.type) + '" title="' + esc(title) + '">' +
       delayName((k.done === '已完成' ? '✓ ' : '') + k.name, k) + '</button>';
+  }
+
+  function mapDelayChip(k, count, plan) {
+    var recs = delayRecordsOf(k);
+    var tip = k.name + ' · 延期分身\n延期 ' + count + ' 次\n延期后计划完成 ' + fmt(plan) +
+      (recs.length ? '\n' + recs.map(function (r) { return r.seq + '次延期：' + fmt(r.plan); }).join(' / ') : '');
+    return '<button class="map-chip kg-chip delay-clone" data-act="open-key" data-id="' + esc(k.id) + '" data-delay-clone="1" title="' + esc(tip) + '">' +
+      esc(k.name) + '<span class="map-clone-badge">' + (count > 99 ? '99+' : count) + '</span></button>';
   }
 
   function moveMapChip(id, type, label) {
@@ -5113,6 +5142,7 @@ function poolAddRowHtml() {
       var md = $('#map-done'); if (md) md.addEventListener('change', function () { state.map.done = this.value; render(); });
       $$('.map-chip').forEach(function (chip) {
         chip.addEventListener('pointerdown', function (ev) {
+          if (chip.hasAttribute('data-delay-clone')) return;
           if (ev.button != null && ev.button !== 0) return;
           mapDrag = { id: chip.getAttribute('data-id'), type: chip.getAttribute('data-maptype'), x: ev.clientX, y: ev.clientY, moved: false, chip: chip };
           try { chip.setPointerCapture(ev.pointerId); } catch (e) {}

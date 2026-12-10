@@ -1035,3 +1035,21 @@ th.sortable.sorted .sort-ind{opacity:1;color:var(--brand)}
 .kc-cycle-stats{margin-top:7px;display:flex;flex-direction:column;gap:3px;width:100%;border-top:1px dashed var(--line-2);padding-top:6px}
 .kc-cycle-stats>div{display:block;text-align:right;font-size:9px;color:var(--text-3);white-space:nowrap;line-height:1.45}
 .kc-cycle-stats b{font-size:9.5px;font-weight:600;color:var(--text-2);white-space:nowrap}
+
+/* 年度 MAP 延期分身 */
+.map-chip.kg-chip.delay-clone{
+  position:relative;
+  background-color:#7A141B;
+  background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.16) 0 3px,rgba(255,255,255,0) 3px 8px);
+  border-left-color:#3F0A0A;
+  color:#FFF;
+  padding-right:22px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 1px 2px rgba(63,10,10,.22);
+}
+.map-chip.kg-chip.delay-clone:hover{filter:brightness(1.08)}
+.map-clone-badge{
+  position:absolute;top:2px;right:2px;min-width:15px;height:15px;padding:0 3px;
+  border-radius:999px;background:#111;color:#FFF;border:1px solid rgba(255,255,255,.9);
+  font-size:9px;font-weight:800;line-height:13px;text-align:center;
+  font-family:Arial,sans-serif;box-shadow:0 1px 2px rgba(0,0,0,.35);z-index:2;
+}
