@@ -306,6 +306,48 @@
       } catch (e) {}
     }, 300);
   }
+  function saveNow() {
+    if (onlineEnabled && onlineReadOnly) {
+      toast('当前为只读模式，请使用带编辑口令的链接');
+      return;
+    }
+    touchSave();
+    try { localStorage.setItem(APP_KEY, JSON.stringify(APP)); localStorage.setItem(OV_KEY, JSON.stringify(OV)); } catch (e) {}
+    if (serverSaveTimer) { clearTimeout(serverSaveTimer); serverSaveTimer = null; }
+    if (onlineSaveTimer) { clearTimeout(onlineSaveTimer); onlineSaveTimer = null; }
+    scheduleFileSave();
+    if (serverEnabled) {
+      try {
+        fetch(SERVER_API, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ app: APP, ov: OV, ts: lastSaveTs })
+        });
+      } catch (e) {}
+    }
+    if (onlineEnabled) {
+      onlineLastSave = Date.now();
+      try {
+        fetch('/api/state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Edit-Token': ONLINE_TOKEN },
+          body: JSON.stringify({ app: APP, ov: OV, ts: lastSaveTs })
+        }).then(function (r) {
+          if (!r.ok) throw new Error('save failed');
+          return r.json();
+        }).then(function (res) {
+          if (res && res.ts) {
+            lastSaveTs = Number(res.ts) || lastSaveTs;
+            try { localStorage.setItem(TS_KEY, String(lastSaveTs)); } catch (e) {}
+          }
+          toast('已保存');
+        }).catch(function () { toast('在线保存失败，已保存到本机'); });
+      } catch (e) { toast('在线保存失败，已保存到本机'); }
+    } else {
+      toast('已保存到本机');
+    }
+  }
+
   function storeOnlineState(s) {
     try {
       localStorage.setItem(APP_KEY, JSON.stringify(s.app || {}));
@@ -423,7 +465,7 @@
       return n + (OV[k] && typeof OV[k] === 'object' ? Object.keys(OV[k]).length : 0);
     }, 0);
   };
-  var saveOV = function () { touchSave(); try { localStorage.setItem(OV_KEY, JSON.stringify(OV)); } catch (e) {} updateOvBadge(); scheduleServerSave(); scheduleFileSave(); scheduleOnlineSave(); };
+  var saveOV = function () { touchSave(); try { localStorage.setItem(OV_KEY, JSON.stringify(OV)); } catch (e) {} updateOvBadge(); scheduleServerSave(); scheduleFileSave(); scheduleOnlineSave(); queueHistorySnapshot(); };
   var setOV = function (scope, id, patch) {
     OV[scope] = OV[scope] || {};
     OV[scope][id] = Object.assign({}, OV[scope][id] || {}, patch);
@@ -463,7 +505,7 @@
     var onlineApp = mergeAppData(APP, onlinePayload.app, Number(onlinePayload.ts || 0) >= localTs);
     Object.keys(onlineApp).forEach(function (k) { APP[k] = onlineApp[k]; });
   }
-  function appSave() { touchSave(); try { localStorage.setItem(APP_KEY, JSON.stringify(APP)); } catch (e) {} scheduleServerSave(); scheduleFileSave(); scheduleOnlineSave(); }
+  function appSave() { touchSave(); try { localStorage.setItem(APP_KEY, JSON.stringify(APP)); } catch (e) {} scheduleServerSave(); scheduleFileSave(); scheduleOnlineSave(); queueHistorySnapshot(); }
   function revivePurgedName(name) {
     if (!name) return;
     APP.purgedNames = (APP.purgedNames || []).filter(function (n) { return n !== name; });
@@ -485,6 +527,63 @@
   }
   function cloneObj(o) { return JSON.parse(JSON.stringify(o)); }
   function uid(prefix) { return (prefix || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  var historyReady = false, histRestoring = false, histTimer = null;
+  function undoSnapshot() {
+    return { app: cloneObj(APP), ov: cloneObj(OV), ts: lastSaveTs };
+  }
+  function sameUndoData(snap) {
+    try {
+      return JSON.stringify(snap.app || {}) === JSON.stringify(APP) && JSON.stringify(snap.ov || {}) === JSON.stringify(OV);
+    } catch (e) { return false; }
+  }
+  function initHistoryUndo() {
+    if (!window.history || !history.replaceState) return;
+    try {
+      history.replaceState({ pmUndo: undoSnapshot() }, '', location.href);
+      historyReady = true;
+    } catch (e) { historyReady = false; }
+  }
+  function ensureHistorySnapshot() {
+    if (!historyReady || histRestoring) return;
+    try {
+      if (!history.state || !history.state.pmUndo) history.replaceState({ pmUndo: undoSnapshot() }, '', location.href);
+    } catch (e) {}
+  }
+  function queueHistorySnapshot() {
+    if (!historyReady || histRestoring) return;
+    if (histTimer) clearTimeout(histTimer);
+    histTimer = setTimeout(function () {
+      histTimer = null;
+      if (!historyReady || histRestoring) return;
+      try { history.pushState({ pmUndo: undoSnapshot() }, '', location.href); } catch (e) {}
+    }, 0);
+  }
+  function restoreHistoryEntry() {
+    window.addEventListener('popstate', function (ev) {
+      if (!historyReady || histRestoring) return;
+      var snap = ev.state && ev.state.pmUndo;
+      if (!snap) return;
+      if (sameUndoData(snap)) return;
+      var msg = (snap.ts || 0) < lastSaveTs ? '已撤回上一步' : (snap.ts || 0) > lastSaveTs ? '已还原下一步' : '已恢复历史版本';
+      histRestoring = true;
+      try {
+        localStorage.setItem(APP_KEY, JSON.stringify(snap.app || {}));
+        localStorage.setItem(OV_KEY, JSON.stringify(snap.ov || {}));
+        localStorage.setItem(TS_KEY, String(Date.now()));
+        sessionStorage.setItem('pm_undo_msg', msg);
+      } catch (e) { histRestoring = false; return; }
+      location.reload();
+    });
+  }
+  function showUndoToast() {
+    try {
+      var msg = sessionStorage.getItem('pm_undo_msg');
+      if (!msg) return;
+      sessionStorage.removeItem('pm_undo_msg');
+      setTimeout(function () { toast(msg); }, 350);
+    } catch (e) {}
+  }
 
   var PROJECT_TYPES = ['新产品开发', '性能优化', '原料替代', '行业应用/大客户', '配件', '呆滞料处理'];
   function isShortType(t) { return t === '原料替代' || t === '性能优化'; }
@@ -975,9 +1074,16 @@
   }
   function wbsMatchesYear(w) {
     if (!state.year) return true;
+    var y = String(state.year);
+    var taskEffs = flattenWbs(w).map(taskEff);
+    var hasTaskInYear = taskEffs.some(function (t) {
+      if (t.notDo) return false;
+      return [t.start, t.end, t.actual].some(function (d) { return d && d.slice(0, 4) === y; });
+    });
+    if (hasTaskInYear) return true;
     var meta = D_ALL.keyProjects.concat(D_ALL.pool).filter(function (x) { return x.name === w.name; })[0];
     if (meta) return projectMatchesYear(meta);
-    var tasks = flattenWbs(w).map(taskEff);
+    var tasks = taskEffs;
     var dates = [];
     tasks.forEach(function (t) { if (t.start) dates.push(t.start); if (t.end) dates.push(t.end); if (t.actual) dates.push(t.actual); });
     var active = tasks.filter(function (t) { return !t.notDo; });
@@ -1124,6 +1230,7 @@
   }
   function delayedTaskMap(projName) {
     var w = findWbs(projName);
+    if (!w && state.year) w = allWbsByName(projName);
     if (!w) return {};
     var recs = (APP.delayRecords || {})[projName] || [];
     if (!recs.length) return {};
@@ -1504,6 +1611,7 @@
       if (railNew) railNew.scrollTop = railScroll;
     }
     updateNav();
+    ensureHistorySnapshot();
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   }
 
@@ -1560,8 +1668,9 @@
 
   function overviewCalendarEntries(mk) {
     var entries = {};
-    D.keyProjects.forEach(function (k) {
-      var w = wbsFor(k.name);
+    var calProjects = state.year ? D_ALL.keyProjects : D.keyProjects;
+    calProjects.forEach(function (k) {
+      var w = wbsFor(k.name) || (state.year ? allWbsByName(k.name) : null);
       if (w) {
         var dm = delayedTaskMap(k.name);
         flattenWbs(w).map(taskEff).forEach(function (t) {
@@ -5556,8 +5665,7 @@ function poolAddRowHtml() {
         else if (act === 'open-recycle') { openRecycle(); }
         else if (act === 'edit-key') { openProjectForm('key-edit', id); }
         else if (act === 'del-key') { deleteKeyProject(id); }
-        
-
+        else if (act === 'save-now') { saveNow(); }
         else if (act === 'print') { window.print(); }
         $('#searchResults').hidden = true;
         ev.stopPropagation();
@@ -5803,8 +5911,11 @@ function poolAddRowHtml() {
     } catch (e) {}
   });
   if (!location.hash) location.hash = '#/overview';
+  initHistoryUndo();
+  restoreHistoryEntry();
   window.addEventListener('hashchange', render);
   render();
+  showUndoToast();
   setInterval(function () { if (refreshToday()) render(); }, 60000);
 })();
 

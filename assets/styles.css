@@ -1075,3 +1075,7 @@ th.sortable.sorted .sort-ind{opacity:1;color:var(--brand)}
   background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.16) 0 3px,rgba(255,255,255,0) 3px 8px);
   border-left-color:#3F0A0A;color:#FFF;
 }
+
+.snapshot-save{width:100%;margin-top:8px;height:28px;border-radius:4px;background:var(--brand);color:#fff;font-size:11px;font-weight:600;transition:.15s}
+.snapshot-save:hover{background:var(--brand-pressed)}
+.snapshot-save:active{transform:translateY(1px)}
