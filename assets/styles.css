@@ -1079,3 +1079,54 @@ th.sortable.sorted .sort-ind{opacity:1;color:var(--brand)}
 .snapshot-save{width:100%;margin-top:8px;height:28px;border-radius:4px;background:var(--brand);color:#fff;font-size:11px;font-weight:600;transition:.15s}
 .snapshot-save:hover{background:var(--brand-pressed)}
 .snapshot-save:active{transform:translateY(1px)}
+
+.ov-cycle-stage-card{text-align:left;width:100%;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
+.ov-cycle-stage-card:hover{border-color:var(--brand);background:var(--brand-soft)}
+.ov-cycle-stage-card:active{transform:translateY(1px)}
+.cycle-dim-tbl td{vertical-align:middle}
+
+.ov-cycle-stages{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ov-cycle-stage-avg{margin-top:6px;padding-top:5px;border-top:1px dashed var(--line-2);font-size:9.5px;color:var(--text-3)}
+.ov-cycle-stage-avg b{font-size:10.5px;font-weight:600;color:var(--text-2);margin:0 1px}
+
+.ov-cycle-stages{display:flex;flex-direction:column;gap:5px}
+.ov-cycle-stage-head{display:grid;grid-template-columns:minmax(0,1fr) 72px 116px;gap:8px;padding:0 9px 2px;font-size:8.5px;color:var(--text-3);text-align:right}
+.ov-cycle-stage-head span:first-child{text-align:left}
+.ov-cycle-stage-card{display:grid;grid-template-columns:minmax(0,1fr) 72px 116px;align-items:center;gap:8px;width:100%;padding:8px 9px;text-align:left}
+.ov-cycle-stage-card .ov-cycle-stage-name{margin-bottom:0;font-size:10.5px;color:var(--text)}
+.ov-cycle-stage-avg,.ov-cycle-stage-range{margin:0;padding:0;border:0;text-align:right;font-size:9.5px;color:var(--text-3);white-space:nowrap}
+.ov-cycle-stage-avg b,.ov-cycle-stage-range b{font-size:11.5px;font-weight:600;color:var(--text);margin-right:1px}
+
+/* 产品开发周期 · 类型周期图形 */
+.ov-cycle-panel{overflow:visible;align-self:start}
+.ov-cycle-panel .panel-head{position:relative;z-index:6}
+.ov-cycle-filter .msel-summary{height:28px;min-width:100px;max-width:150px;font-size:10.5px;padding:0 8px}
+.ov-cycle-types{max-height:none;overflow:visible;gap:12px;padding-right:0}
+.ov-cycle-type-row{grid-template-columns:minmax(0,1fr) 104px minmax(0,1fr);gap:8px;align-items:center}
+.ov-cycle-side{display:flex;flex-direction:column;gap:2px}
+.ov-cycle-bar{width:100%;display:flex}
+.ov-cycle-track{height:5px}
+.ov-cycle-side-caption{margin-top:3px;font-size:8px;color:var(--text-3);white-space:nowrap}
+.ov-cycle-side.left .ov-cycle-side-caption{text-align:right;align-self:stretch}
+.ov-cycle-side.right .ov-cycle-side-caption{text-align:left;align-self:stretch}
+.ov-cycle-ball{width:104px;height:104px;padding:6px 5px}
+.ov-cycle-ball b{font-size:9.5px;line-height:1.15}
+.ov-cycle-ball-metrics{display:flex;flex-direction:column;gap:0;margin-top:3px;width:100%}
+.ov-cycle-ball-metrics span{font-size:7.5px;line-height:1.2;color:var(--text-3);white-space:nowrap}
+.ov-cycle-ball .ov-cycle-ball-metrics em{font-style:normal;font-size:8.5px;font-weight:600;color:var(--text-2);margin:0 0 0 1px;white-space:nowrap}
+
+.ov-cycle-merged .ov-cycle-track i{background:var(--brand)}
+.ov-cycle-merged .ov-cycle-ball{border-color:var(--brand)}
+.ov-cycle-merged .ov-cycle-ball b{font-size:10.5px}
+
+@media (min-width:1121px){.ovm-row{grid-template-columns:minmax(520px,1fr) minmax(340px,430px)}}
+.ov-cycle-filter{display:flex;align-items:center;gap:6px}
+.ov-cycle-type-row{grid-template-columns:minmax(0,1fr) 116px minmax(0,1fr)}
+.ov-cycle-side{gap:5px}
+.ov-cycle-bar-item{width:100%;display:flex;flex-direction:column;gap:1px}
+.ov-cycle-bar-label{font-size:7.5px;line-height:1.2;color:var(--text-3);white-space:nowrap}
+.ov-cycle-side.left .ov-cycle-bar-label{text-align:right}
+.ov-cycle-side.right .ov-cycle-bar-label{text-align:left}
+.ov-cycle-ball{width:116px;height:116px;padding:8px 6px}
+.ov-cycle-merged .ov-cycle-ball-metrics span{font-size:8.5px;line-height:1.35;color:#111}
+.ov-cycle-merged .ov-cycle-ball-metrics em{font-size:9.5px;color:#111;font-weight:600}

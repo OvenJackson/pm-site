@@ -1579,7 +1579,7 @@
   var mapDrag = null, mapSuppressClick = false;
   var state = {
     year: '',
-    overview: { calMonth: '', typeMonth: '', wbsMonth: '' },
+    overview: { calMonth: '', typeMonth: '', wbsMonth: '', cycleTypes: [] },
     map: { type: '', q: '', status: '', pri: '', done: '', month: '' },
     pool: { q: '', type: '', status: '', priority: '', done: '', key: '', sort: 'risk', col: '', dir: 1 },
     key: { q: '', type: '', pri: '', only: '', done: '', month: '', sort: 'risk' },
@@ -1997,56 +1997,58 @@ function renderOverviewCalendar() {
 
   function cycleStageStat(values) {
     var arr = (values || []).filter(function (n) { return n != null; });
-    if (!arr.length) return { min: null, max: null };
-    return { min: Math.min.apply(null, arr), max: Math.max.apply(null, arr) };
+    if (!arr.length) return { min: null, max: null, avg: null };
+    return {
+      min: Math.min.apply(null, arr),
+      max: Math.max.apply(null, arr),
+      avg: Math.round(arr.reduce(function (a, b) { return a + b; }, 0) / arr.length)
+    };
   }
 
   function renderProductCyclePanel() {
     var projects = allCycleProjects();
-    var productVals = projects.map(productDevCycle).filter(function (n) { return n != null; });
-    var smallVals = projects.map(projectSmallCycle).filter(function (n) { return n != null; });
-    var pilotVals = projects.map(projectPilotCycle).filter(function (n) { return n != null; });
-    var stage = [
-      { name: '产品开发周期', s: cycleStageStat(productVals) },
-      { name: '小试周期', s: cycleStageStat(smallVals) },
-      { name: '中试周期', s: cycleStageStat(pilotVals) }
-    ];
-    var stageHtml = stage.map(function (x) {
-      return '<div class="ov-cycle-stage-card"><div class="ov-cycle-stage-name">' + x.name + '</div><div class="ov-cycle-stage-nums">' +
-        '<span><b>' + (x.s.max == null ? '—' : x.s.max) + '</b><em>MAX</em></span>' +
-        '<i class="ov-cycle-slash">/</i>' +
-        '<span><b>' + (x.s.min == null ? '—' : x.s.min) + '</b><em>MIN</em></span>' +
-        '</div></div>';
-    }).join('');
-    var groups = {};
-    projects.forEach(function (p) {
-      var v = productDevCycle(p);
-      if (v == null) return;
-      var t = p.type || '未分类';
-      (groups[t] = groups[t] || []).push(v);
-    });
     var order = ['原料替代', '新产品开发', '性能优化', '行业应用/大客户', '配件', '呆滞料处理'];
-    var typeRows = Object.keys(groups).map(function (t) {
-      var vals = groups[t];
-      return { type: t, min: Math.min.apply(null, vals), max: Math.max.apply(null, vals), avg: Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) };
-    }).sort(function (a, b) {
-      var ia = order.indexOf(a.type), ib = order.indexOf(b.type);
-      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.type.localeCompare(b.type, 'zh');
+    var allTypes = uniq(projects.map(function (p) { return p.type || '未分类'; })).sort(function (a, b) {
+      var ia = order.indexOf(a), ib = order.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b, 'zh');
     });
-    var scaleMax = Math.max.apply(null, typeRows.map(function (r) { return r.max; }).concat([1]));
-    var typeHtml = typeRows.map(function (r, i) {
-      var color = ovTypeColor(r.type, i);
-      var leftW = Math.max(5, Math.round(r.max / scaleMax * 100));
-      var rightW = Math.max(5, Math.round(r.min / scaleMax * 100));
-      return '<div class="ov-cycle-type-row" title="' + esc(r.type + ' · 平均 ' + r.avg + ' 天 · 最短 ' + r.min + ' 天 · 最长 ' + r.max + ' 天') + '">' +
-        '<div class="ov-cycle-side left"><div class="ov-cycle-track"><i style="width:' + leftW + '%;background:' + color + '"></i></div><span>最长 <b>' + r.max + '</b> 天</span></div>' +
-        '<div class="ov-cycle-ball" style="border-color:' + color + '"><b>' + esc(r.type) + '</b><em>' + r.avg + ' 天</em></div>' +
-        '<div class="ov-cycle-side right"><div class="ov-cycle-track"><i style="width:' + rightW + '%;background:' + color + '"></i></div><span>最短 <b>' + r.min + '</b> 天</span></div>' +
-        '</div>';
-    }).join('') || '<div class="empty" style="padding:12px 0">暂无周期数据</div>';
-    return '<div class="panel ov-cycle-panel"><div class="panel-head"><div class="ph-l"><h3>产品开发周期</h3></div></div><div class="panel-body ov-cycle-body"><div class="ov-cycle-section"><div class="ov-cycle-section-title">阶段周期</div><div class="ov-cycle-stages">' + stageHtml + '</div></div><div class="ov-cycle-section"><div class="ov-cycle-section-title">类型周期</div><div class="ov-cycle-types">' + typeHtml + '</div></div></div></div>';
+    var selected = state.overview.cycleTypes || [];
+    var filtered = projects.filter(function (p) { return msHas(p.type || '未分类', selected); });
+    var metrics = [
+      { key: 'product', label: '产品开发周期', short: '产品开发', fn: productDevCycle },
+      { key: 'small', label: '小试周期', short: '小试', fn: projectSmallCycle },
+      { key: 'pilot', label: '中试周期', short: '中试', fn: projectPilotCycle }
+    ].map(function (m) {
+      return Object.assign({ key: m.key, label: m.label, short: m.short }, cycleStageStat(filtered.map(m.fn).filter(function (n) { return n != null; })));
+    });
+    var scaleMax = { product: 1, small: 1, pilot: 1 };
+    metrics.forEach(function (m) { if (m.max != null) scaleMax[m.key] = Math.max(1, m.max); });
+    var label = selected.length ? '筛选项目' : '全部项目';
+    var tipParts = [selected.length ? ('筛选类型：' + selected.join('、')) : '全部项目'];
+    metrics.forEach(function (m) {
+      tipParts.push(m.label + '：均 ' + (m.avg == null ? '—' : m.avg) + ' 天 · 最长 ' + (m.max == null ? '—' : m.max) + ' 天 · 最短 ' + (m.min == null ? '—' : m.min) + ' 天');
+    });
+    function side(kind) {
+      var h = '<div class="ov-cycle-side ' + kind + '">';
+      metrics.forEach(function (m) {
+        var val = kind === 'left' ? m.max : m.min;
+        var w = val == null ? 0 : Math.max(4, Math.round(val / (scaleMax[m.key] || 1) * 100));
+        h += '<div class="ov-cycle-bar-item"><div class="ov-cycle-bar" title="' + esc(m.label + ' · ' + (kind === 'left' ? '最长 ' : '最短 ') + (val == null ? '—' : val + ' 天')) + '"><div class="ov-cycle-track"><i style="width:' + w + '%"></i></div></div>' +
+          '<span class="ov-cycle-bar-label">' + esc(m.short + '：' + (val == null ? '—' : val) + (kind === 'left' ? 'Max' : 'Min')) + '</span></div>';
+      });
+      h += '</div>';
+      return h;
+    }
+    var ball = '<div class="ov-cycle-ball"><div class="ov-cycle-ball-metrics">' +
+      metrics.map(function (m) { return '<span>' + m.short + ' <em>' + (m.avg == null ? '—' : m.avg) + '</em>天</span>'; }).join('') +
+      '</div></div>';
+    var chart = metrics.some(function (m) { return m.avg != null || m.max != null; })
+      ? '<div class="ov-cycle-type-row ov-cycle-merged" title="' + esc(tipParts.join('\n')) + '">' + side('left') + ball + side('right') + '</div>'
+      : '<div class="empty" style="padding:12px 0">暂无周期数据</div>';
+    var filter = multiField('ov-cycle-type', '全部类型', allTypes.map(function (t) { return [t, t]; }), selected);
+    var sectionTitle = selected.length ? '已筛选项目周期' : '全部项目周期';
+    return '<div class="panel ov-cycle-panel"><div class="panel-head"><div class="ph-l"><h3>产品开发周期</h3></div><div class="ph-r ov-cycle-filter">' + filter + resetBtn('cycle') + '</div></div><div class="panel-body ov-cycle-body"><div class="ov-cycle-section"><div class="ov-cycle-section-title">' + sectionTitle + '</div><div class="ov-cycle-types">' + chart + '</div></div></div></div>';
   }
-
 function renderMonthlyWbsProgressPanel() {
     var months = D.meta.months || [];
     if (!months.length) return '';
@@ -2998,7 +3000,8 @@ function renderMonthlyWbsProgressPanel() {
     'pool-type': ['pool', 'type'], 'pool-status': ['pool', 'status'], 'pool-done': ['pool', 'done'], 'pool-pri': ['pool', 'priority'], 'pool-key': ['pool', 'key'],
     'key-type': ['key', 'type'], 'key-status': ['key', 'only'], 'key-pri': ['key', 'pri'], 'key-done': ['key', 'done'], 'key-month': ['key', 'month'],
     'out-type': ['out', 'type'],
-    'color-spu': ['color', 'spu'], 'color-status': ['color', 'status'], 'color-dept': ['color', 'dept']
+    'color-spu': ['color', 'spu'], 'color-status': ['color', 'status'], 'color-dept': ['color', 'dept'],
+    'ov-cycle-type': ['overview', 'cycleTypes']
   };
 
   function sortTh(scope, key, label) {
@@ -4514,6 +4517,49 @@ function poolAddRowHtml() {
     return h;
   }
 
+  function cycleDimensionDef(dim) {
+    if (dim === 'small') return { name: '小试周期', desc: '项目启动至小试完成', val: projectSmallCycle, start: projectKickDate, end: projectSmallDate };
+    if (dim === 'pilot') return { name: '中试周期', desc: '小试完成至中试技术评审', val: projectPilotCycle, start: projectSmallDate, end: projectPilotDate };
+    return { name: '平均周期', desc: '产品开发周期（项目启动至中试技术评审）', val: productDevCycle, start: projectKickDate, end: projectPilotDate };
+  }
+
+  function openCycleDimensionModal(dim) {
+    var def = cycleDimensionDef(dim);
+    var items = allCycleProjects().map(function (p) {
+      var days = def.val(p);
+      return days == null ? null : { p: p, days: days, start: def.start(p), end: def.end(p) };
+    }).filter(Boolean).sort(function (a, b) {
+      return b.days - a.days || String(a.p.name).localeCompare(String(b.p.name), 'zh');
+    });
+    if (!items.length) {
+      openModal(def.name + ' · 最长 / 最短项目', '<div class="empty"><b>暂无' + esc(def.name) + '数据</b><br>' + esc(def.desc) + '日期填写完整后会显示</div>');
+      return;
+    }
+    var longest = items[0], shortest = items[items.length - 1];
+    var rows = [{ label: '最长周期', item: longest }];
+    if (shortest.p.name !== longest.p.name) rows.push({ label: '最短周期', item: shortest });
+    else rows[0].label = '最长 / 最短';
+    var h = '<div class="drawer-edit-hint">统计口径：' + esc(def.desc) + '；共 ' + items.length + ' 个有效项目。</div>';
+    h += '<div class="table-scroll"><table class="tbl cycle-dim-tbl"><thead><tr><th style="width:86px">对比</th><th>项目</th><th>类型</th><th>负责人</th><th>周期起点</th><th>周期终点</th><th>周期</th><th>状态</th></tr></thead><tbody>';
+    rows.forEach(function (row) {
+      var p = row.item.p;
+      h += '<tr>';
+      h += '<td class="nowrap"><span class="chip ' + (row.label.indexOf('最短') >= 0 ? 'done' : 'rust') + '">' + row.label + '</span></td>';
+      h += '<td class="name">' + delayName(p.name, p) + '</td>';
+      h += '<td class="nowrap">' + typeTag(p.type) + '</td>';
+      h += '<td class="nowrap">' + personTag(p.owner) + '</td>';
+      h += '<td class="num">' + fmt(row.item.start) + '</td>';
+      h += '<td class="num">' + fmt(row.item.end) + '</td>';
+      h += '<td class="num"><b>' + row.item.days + ' 天</b></td>';
+      h += '<td>' + displayStatusChip(p) + '</td>';
+      h += '</tr>';
+    });
+    h += '</tbody></table></div>';
+    openModal(def.name + ' · 最长 / 最短项目', h);
+    var modal = document.querySelector('.modal');
+    if (modal) modal.classList.add('wide');
+  }
+
   function openProductCycleModal() {
     var stats = productCycleStats(allCycleProjects());
     var all = stats.list;
@@ -5626,6 +5672,7 @@ function poolAddRowHtml() {
         else if (act === 'open-out') { openOut(id); }
         else if (act === 'open-color') { openColor(id); }
         else if (act === 'open-product-cycle') { openProductCycleModal(); }
+        else if (act === 'open-cycle-dim') { openCycleDimensionModal(t.getAttribute('data-dim')); }
         else if (act === 'out-add') { openOutAdd(); }
         else if (act === 'out-edit') { closeDrawer(); openOutEdit(id); }
         else if (act === 'color-add') { openColorAdd(); }
@@ -5653,7 +5700,8 @@ function poolAddRowHtml() {
         else if (act === 'goto-pool') { location.hash = '#/pool'; }
         else if (act === 'reset-filters') {
           var sc = t.getAttribute('data-scope');
-          if (sc === 'key') state.key = { q: '', type: '', pri: '', only: '', done: '', month: '', sort: 'risk' };
+          if (sc === 'cycle') state.overview.cycleTypes = [];
+          else if (sc === 'key') state.key = { q: '', type: '', pri: '', only: '', done: '', month: '', sort: 'risk' };
           else if (sc === 'map') state.map = { type: '', q: '', status: '', pri: '', done: '', month: '' };
           else if (sc === 'pool') state.pool = { q: '', type: '', status: '', priority: '', done: '', key: '', sort: 'risk', col: '', dir: 1 };
           else if (sc === 'color') state.color = { q: '', spu: '', status: '', dept: '', col: 'due', dir: -1 };
