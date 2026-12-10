@@ -2022,7 +2022,7 @@ function renderOverviewCalendar() {
       return Object.assign({ key: m.key, label: m.label, short: m.short }, cycleStageStat(filtered.map(m.fn).filter(function (n) { return n != null; })));
     });
     var cards = '<div class="ov-cycle-metric-grid">' + metrics.map(function (m) {
-      return '<div class="ov-cycle-metric-card ov-cycle-metric-' + m.key + '">' +
+      return '<div class="ov-cycle-metric-card ov-cycle-metric-' + m.key + '" data-act="open-cycle-dim" data-dim="' + m.key + '" role="button" tabindex="0">' +
         '<div class="ov-cycle-metric-title">' + m.label + '</div>' +
         '<div class="ov-cycle-metric-range"><span>最长 <b>' + (m.max == null ? '—' : m.max) + '</b>Max</span><i>/</i><span>最短 <b>' + (m.min == null ? '—' : m.min) + '</b>Min</span></div>' +
         '<div class="ov-cycle-metric-avg">平均 <b>' + (m.avg == null ? '—' : m.avg) + ' 天</b></div>' +
@@ -4507,7 +4507,8 @@ function poolAddRowHtml() {
 
   function openCycleDimensionModal(dim) {
     var def = cycleDimensionDef(dim);
-    var items = allCycleProjects().map(function (p) {
+    var selected = state.overview.cycleTypes || [];
+    var items = allCycleProjects().filter(function (p) { return msHas(p.type || '未分类', selected); }).map(function (p) {
       var days = def.val(p);
       return days == null ? null : { p: p, days: days, start: def.start(p), end: def.end(p) };
     }).filter(Boolean).sort(function (a, b) {
@@ -4521,7 +4522,8 @@ function poolAddRowHtml() {
     var rows = [{ label: '最长周期', item: longest }];
     if (shortest.p.name !== longest.p.name) rows.push({ label: '最短周期', item: shortest });
     else rows[0].label = '最长 / 最短';
-    var h = '<div class="drawer-edit-hint">统计口径：' + esc(def.desc) + '；共 ' + items.length + ' 个有效项目。</div>';
+    var scope = selected.length ? '筛选类型：' + esc(selected.join('、')) + '；' : '';
+    var h = '<div class="drawer-edit-hint">' + scope + '统计口径：' + esc(def.desc) + '；共 ' + items.length + ' 个有效项目。</div>';
     h += '<div class="table-scroll"><table class="tbl cycle-dim-tbl"><thead><tr><th style="width:86px">对比</th><th>项目</th><th>类型</th><th>负责人</th><th>周期起点</th><th>周期终点</th><th>周期</th><th>状态</th></tr></thead><tbody>';
     rows.forEach(function (row) {
       var p = row.item.p;

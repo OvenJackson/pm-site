@@ -1159,3 +1159,7 @@ th.sortable.sorted .sort-ind{opacity:1;color:var(--brand)}
 
 .ov-cycle-metric-card .ov-cycle-metric-range,.ov-cycle-metric-card .ov-cycle-metric-avg{font-size:9px}
 .ov-cycle-metric-card .ov-cycle-metric-range b,.ov-cycle-metric-card .ov-cycle-metric-avg b{font-size:11.5px}
+
+.ov-cycle-metric-card{cursor:pointer;transition:transform .15s,box-shadow .15s,filter .15s}
+.ov-cycle-metric-card:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(15,23,42,.1);filter:brightness(1.01)}
+.ov-cycle-metric-card:active{transform:translateY(0)}
