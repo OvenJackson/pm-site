@@ -1055,6 +1055,11 @@
       if (state.overview.wbsMonth && state.overview.wbsMonth.slice(0, 4) !== y) state.overview.wbsMonth = '';
     }
     if (state.wbs && state.wbs.month && state.wbs.month.slice(0, 4) !== y) state.wbs.month = '';
+    if (state.map && state.map.month) {
+      state.map.month = msList(state.map.month).filter(function (m) {
+        return D.meta.months.some(function (x) { return x.key === m; });
+      });
+    }
   }
   function yearFilterYears() {
     var ys = {};
@@ -1460,7 +1465,7 @@
   var state = {
     year: '',
     overview: { calMonth: '', typeMonth: '', wbsMonth: '' },
-    map: { type: '', q: '', status: '', pri: '', done: '' },
+    map: { type: '', q: '', status: '', pri: '', done: '', month: '' },
     pool: { q: '', type: '', status: '', priority: '', done: '', key: '', sort: 'risk', col: '', dir: 1 },
     key: { q: '', type: '', pri: '', only: '', done: '', month: '', sort: 'risk' },
     out: { q: '', type: '' },
@@ -2236,6 +2241,10 @@ function renderMonthlyWbsProgressPanel() {
     var latest = recs.reduce(function (a, b) { return String(a.plan) >= String(b.plan) ? a : b; });
     return { plan: latest.plan, count: all.length };
   }
+  function mapPrimaryMonth(k, byActual) {
+    if (byActual && k.done === '已完成' && k.actual) return monthKeyOf(k.actual);
+    return monthKeyOf(k.plan);
+  }
 
   function viewMap() {
     var st = state.map;
@@ -2250,21 +2259,33 @@ function renderMonthlyWbsProgressPanel() {
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
 
+    var doneSel = msList(st.done);
+    var monthSel = msList(st.month);
+    var byActualForDone = doneSel.indexOf('done') >= 0;
     var list = D.keyProjects.filter(function (k) {
-      if (st.type && k.type !== st.type) return false;
-      if (st.pri && (k.priority || '') !== st.pri) return false;
-      if (st.status && displayStatus(k).key !== st.status) return false;
-      if (st.done === 'done' && k.done !== '已完成') return false;
-      if (st.done === 'open' && k.done === '已完成') return false;
+      if (!msHas(k.type, st.type)) return false;
+      if (!msHas(k.priority || '', st.pri)) return false;
+      if (!msHas(displayStatus(k).key, st.status)) return false;
+      if (!msDoneMatch(k.done, st.done)) return false;
       if (q && (k.name + ' ' + k.owner + ' ' + k.type + ' ' + (k.note || '')).toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
 
     var months = D.meta.months;
-    var hasUndef = list.some(function (k) {
-      var mk = monthKeyOf(k.plan);
+    if (monthSel.length) {
+      list = list.filter(function (k) {
+        var mk = mapPrimaryMonth(k, byActualForDone);
+        if (mk && monthSel.indexOf(mk) >= 0) return true;
+        var di = mapDelayInfo(k);
+        if (!di) return false;
+        var dmk = monthKeyOf(di.plan);
+        return !!(dmk && monthSel.indexOf(dmk) >= 0);
+      });
+    }
+    var hasUndef = !monthSel.length && list.some(function (k) {
+      var mk = mapPrimaryMonth(k, byActualForDone);
       if (!mk) return true;
-      if (months.some(function (m) { return m.key.replace('-', '.') === mk; })) return false;
+      if (months.some(function (m) { return m.key === mk; })) return false;
       return !state.year;
     });
     var curIdx = months.findIndex(function (m) { return m.label.replace('.', '-') === currentMonthKey(); });
@@ -2278,10 +2299,11 @@ function renderMonthlyWbsProgressPanel() {
 
     h += '<div class="map-toolbar">';
     h += '<div class="field no-caret"><input id="map-q" type="search" placeholder="搜索项目 / 负责人" value="' + esc(st.q) + '"></div>';
-    h += selectField('map-type', '全部类型', allTypes.map(function (t) { return [t, t]; }), st.type);
-    h += selectField('map-status', '全部状态', [['active', '正常'], ['risk', '延期风险'], ['delay', '延期'], ['planned', '未开展'], ['paused', '暂停'], ['cancel', '取消']], st.status);
-    h += selectField('map-pri', '全部优先级', [['P0', 'P0'], ['P1', 'P1'], ['P2', 'P2']], st.pri);
-    h += selectField('map-done', '全部完成情况', [['done', '已完成'], ['open', '未完成']], st.done);
+    h += multiField('map-type', '全部类型', allTypes.map(function (t) { return [t, t]; }), st.type);
+    h += multiField('map-status', '全部状态', [['active', '正常'], ['risk', '延期风险'], ['delay', '延期'], ['planned', '未开展'], ['paused', '暂停'], ['cancel', '取消']], st.status);
+    h += multiField('map-pri', '全部优先级', [['P0', 'P0'], ['P1', 'P1'], ['P2', 'P2']], st.pri);
+    h += multiField('map-done', '全部完成情况', [['done', '已完成'], ['open', '未完成']], st.done);
+    h += multiField('map-month', '全部月份', months.map(function (m) { return [m.key, m.label]; }), st.month);
     h += resetBtn('map');
     h += '<span class="count-pill">显示 <b>' + list.length + '</b> / ' + D.keyProjects.length + '</span>';
     h += '<div class="legend" style="margin-left:auto"><span><i class="lg-kdone"></i>已完成</span><span><i class="lg-kactive"></i>进行中</span><span><i class="lg-krisk"></i>延期风险</span><span><i class="lg-kdelay"></i>延期</span><span><i class="lg-kplanned"></i>未开展</span><span><i class="lg-kpaused"></i>暂停 / 取消</span></div>';
@@ -2327,18 +2349,19 @@ function renderMonthlyWbsProgressPanel() {
           if (pa !== pb) return pa.localeCompare(pb);
           return a.name.localeCompare(b.name, 'zh');
         }).forEach(function (k) {
-          var mk = monthKeyOf(k.plan);
-          var ci = mk ? months.findIndex(function (m) { return m.label.replace('.', '-') === mk; }) : -1;
-          if (ci < 0 && k.done === '已完成' && k.actual) {
+          var mk = mapPrimaryMonth(k, byActualForDone);
+          var ci = mk ? months.findIndex(function (m) { return m.key === mk; }) : -1;
+          if (ci < 0 && !byActualForDone && k.done === '已完成' && k.actual) {
             var ak = monthKeyOf(k.actual);
-            ci = ak ? months.findIndex(function (m) { return m.label.replace('.', '-') === ak; }) : -1;
+            ci = ak ? months.findIndex(function (m) { return m.key === ak; }) : -1;
           }
-          if (ci < 0) { if (!state.year || !k.plan) undef.push(k); } else cells[ci].push(k);
+          if (ci >= 0 && (!monthSel.length || monthSel.indexOf(months[ci].key) >= 0)) cells[ci].push(k);
+          else if (!monthSel.length && ci < 0 && (!state.year || !k.plan)) undef.push(k);
           var di = mapDelayInfo(k);
           if (di) {
             var dmk = monthKeyOf(di.plan);
-            var dci = dmk ? months.findIndex(function (m) { return m.label.replace('.', '-') === dmk; }) : -1;
-            if (dci >= 0) cells[dci].push({ clone: true, k: k, count: di.count, plan: di.plan });
+            var dci = dmk ? months.findIndex(function (m) { return m.key === dmk; }) : -1;
+            if (dci >= 0 && (!monthSel.length || monthSel.indexOf(months[dci].key) >= 0)) cells[dci].push({ clone: true, k: k, count: di.count, plan: di.plan });
           }
         });
         cells.forEach(function (items, ci) {
@@ -2357,7 +2380,7 @@ function renderMonthlyWbsProgressPanel() {
       h += '</div></div>';
     }
 
-    h += '<div class="map-foot"><span>提示：项目按“计划完成时间”所在月份落位；延期项目会在最新延期计划完成月份生成深红色灰白底纹分身，右上角角标为延期次数，项目完成后分身消失。计划时间早于 2026.01、晚于 2027.04 或未填写的项目归入“窗口外 / 待定”；已完成项目若计划时间在窗口外，则按实际完成月份落位。</span><span>共 ' + D.keyProjects.length + ' 个重点项目 · 横向滚动查看 2026.01 — 2027.04</span></div>';
+    h += '<div class="map-foot"><span>提示：默认按计划完成时间落位；完成情况筛选包含“已完成”时，已完成项目按实际完成月份落位，未完成项目仍按计划完成月份落位；延期项目在最新延期计划完成月份生成深红色灰白底纹分身，右上角为延期次数角标，项目完成后分身消失。计划时间早于 2026.01、晚于 2027.04 或未填写的项目归入“窗口外 / 待定”。</span><span>共 ' + D.keyProjects.length + ' 个重点项目 · 横向滚动查看 2026.01 — 2027.04</span></div>';
     return h;
   }
 
@@ -2686,14 +2709,12 @@ function renderMonthlyWbsProgressPanel() {
         var hay = (p.name + ' ' + p.owner + ' ' + p.type + ' ' + p.note + ' ' + p.phase).toLowerCase();
         if (hay.indexOf(st.q.toLowerCase()) < 0) return false;
       }
-      if (st.type && p.type !== st.type) return false;
-      if (st.status && x.st !== st.status) return false;
-      if (st.done === 'done' && p.done !== '已完成') return false;
-      if (st.done === 'open' && p.done === '已完成') return false;
-      if (st.priority && p.priority !== st.priority) return false;
+      if (!msHas(p.type, st.type)) return false;
+      if (!msHas(x.st, st.status)) return false;
+      if (!msDoneMatch(p.done, st.done)) return false;
+      if (!msHas(p.priority, st.priority)) return false;
       var keyProj = p.isKey || D.keyProjects.some(function (k) { return k.name === p.name; });
-      if (st.key === 'key' && !keyProj) return false;
-      if (st.key === 'normal' && keyProj) return false;
+      if (!msHas(keyProj ? 'key' : 'normal', st.key)) return false;
       return true;
     });
     if (st.col) {
@@ -2748,11 +2769,11 @@ function renderMonthlyWbsProgressPanel() {
 
     h += '<div class="toolbar">';
     h += '<div class="field no-caret"><input id="pool-q" type="search" placeholder="搜索产品 / 负责人 / 备注" value="' + esc(st.q) + '"></div>';
-    h += selectField('pool-type', '全部类型', types.map(function (t) { return [t, t]; }), st.type);
-    h += selectField('pool-status', '全部状态', [['active', '正常'], ['risk', '延期风险'], ['delay', '延期'], ['planned', '未开展'], ['paused', '暂停'], ['cancel', '取消']], st.status);
-    h += selectField('pool-done', '全部完成情况', [['done', '已完成'], ['open', '未完成']], st.done);
-    h += selectField('pool-pri', '全部优先级', [['P0', 'P0'], ['P1', 'P1'], ['P2', 'P2']], st.priority);
-    h += selectField('pool-key', '全部项目', [['key', '重点项目'], ['normal', '非重点项目']], st.key);
+    h += multiField('pool-type', '全部类型', types.map(function (t) { return [t, t]; }), st.type);
+    h += multiField('pool-status', '全部状态', [['active', '正常'], ['risk', '延期风险'], ['delay', '延期'], ['planned', '未开展'], ['paused', '暂停'], ['cancel', '取消']], st.status);
+    h += multiField('pool-done', '全部完成情况', [['done', '已完成'], ['open', '未完成']], st.done);
+    h += multiField('pool-pri', '全部优先级', [['P0', 'P0'], ['P1', 'P1'], ['P2', 'P2']], st.priority);
+    h += multiField('pool-key', '全部项目', [['key', '重点项目'], ['normal', '非重点项目']], st.key);
     h += resetBtn('pool');
     h += '<button class="btn primary" data-act="add-pool">＋ 新增项目</button>';
     h += '<button class="btn" data-act="open-recycle">回收站' + (APP.recycle.length ? ' (' + APP.recycle.length + ')' : '') + '</button>';
@@ -2810,6 +2831,45 @@ function renderMonthlyWbsProgressPanel() {
     return h;
   }
 
+  function msList(value) {
+    if (Array.isArray(value)) return value.filter(function (v) { return v != null && v !== ''; });
+    if (value == null || value === '') return [];
+    return String(value).split(',').filter(Boolean);
+  }
+  function msHas(value, selected) {
+    var vals = msList(selected);
+    return !vals.length || vals.indexOf(value) >= 0;
+  }
+  function msDoneMatch(done, selected) {
+    var vals = msList(selected);
+    if (!vals.length) return true;
+    return vals.indexOf(done === '已完成' ? 'done' : 'open') >= 0;
+  }
+  function multiField(id, allLabel, options, value) {
+    var vals = msList(value);
+    var allOn = !vals.length;
+    var chosen = options.filter(function (o) { return vals.indexOf(o[0]) >= 0; });
+    var labels = chosen.map(function (o) { return o[1]; });
+    var text = allOn ? allLabel : (labels.length <= 2 ? labels.join(' / ') : labels.slice(0, 2).join(' / ') + ' +' + (labels.length - 2));
+    var h = '<div class="field msel no-caret"><details class="msel-details" data-msid="' + id + '">';
+    h += '<summary class="msel-summary' + (allOn ? '' : ' active') + '" title="' + esc(allOn ? allLabel : labels.join('、')) + '"><span class="msel-text">' + esc(text) + '</span><span class="msel-arrow">▾</span></summary>';
+    h += '<div class="msel-menu">';
+    h += '<label class="msel-opt msel-all"><input type="checkbox" data-msall="' + id + '"' + (allOn ? ' checked' : '') + '><span>' + esc(allLabel) + '</span></label>';
+    options.forEach(function (o) {
+      var on = vals.indexOf(o[0]) >= 0;
+      h += '<label class="msel-opt"><input type="checkbox" data-msval="' + esc(o[0]) + '"' + (on ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>';
+    });
+    h += '</div></details></div>';
+    return h;
+  }
+  var MS_FILTERS = {
+    'map-type': ['map', 'type'], 'map-status': ['map', 'status'], 'map-pri': ['map', 'pri'], 'map-done': ['map', 'done'], 'map-month': ['map', 'month'],
+    'pool-type': ['pool', 'type'], 'pool-status': ['pool', 'status'], 'pool-done': ['pool', 'done'], 'pool-pri': ['pool', 'priority'], 'pool-key': ['pool', 'key'],
+    'key-type': ['key', 'type'], 'key-status': ['key', 'only'], 'key-pri': ['key', 'pri'], 'key-done': ['key', 'done'], 'key-month': ['key', 'month'],
+    'out-type': ['out', 'type'],
+    'color-spu': ['color', 'spu'], 'color-status': ['color', 'status'], 'color-dept': ['color', 'dept']
+  };
+
   function sortTh(scope, key, label) {
     var st = state[scope] || {};
     var active = st.col === key;
@@ -2831,15 +2891,12 @@ function renderMonthlyWbsProgressPanel() {
     var types = uniq(D.keyProjects.map(function (k) { return k.type; }));
     var keyMonths = uniq(D.keyProjects.map(function (k) { return monthKeyOf(k.plan); }).filter(Boolean).concat([currentMonthKey()])).sort();
     var list = D.keyProjects.filter(function (k) {
-      if (st.type && k.type !== st.type) return false;
-      if (st.pri && k.priority !== st.pri) return false;
+      if (!msHas(k.type, st.type)) return false;
+      if (!msHas(k.priority || '', st.pri)) return false;
       if (st.q && (k.name + ' ' + k.owner + ' ' + k.type + ' ' + (k.note || '')).toLowerCase().indexOf(st.q.toLowerCase()) < 0) return false;
-      if (st.done === 'done' && k.done !== '已完成') return false;
-      if (st.done === 'open' && k.done === '已完成') return false;
-      if (st.month) {
-        if (monthKeyOf(k.plan) !== st.month) return false;
-      }
-      if (st.only && displayStatus(k).key !== st.only) return false;
+      if (!msDoneMatch(k.done, st.done)) return false;
+      if (!msHas(monthKeyOf(k.plan) || '', st.month)) return false;
+      if (!msHas(displayStatus(k).key, st.only)) return false;
       return true;
     });
     if (st.sort === 'plan') {
@@ -2872,11 +2929,11 @@ function renderMonthlyWbsProgressPanel() {
 
     h += '<div class="toolbar">';
     h += '<div class="field no-caret"><input id="key-q" type="search" placeholder="搜索项目 / 负责人" value="' + esc(st.q) + '"></div>';
-    h += selectField('key-type', '全部类型', types.map(function (t) { return [t, t]; }), st.type);
-    h += selectField('key-status', '全部状态', [['active', '正常'], ['risk', '延期风险'], ['delay', '延期'], ['planned', '未开展'], ['paused', '暂停'], ['cancel', '取消']], st.only);
-    h += selectField('key-pri', '全部优先级', [['P0', 'P0'], ['P1', 'P1'], ['P2', 'P2']], st.pri);
-    h += selectField('key-done', '全部完成情况', [['done', '已完成'], ['open', '未完成']], st.done);
-    h += selectField('key-month', '全部月份', keyMonths.map(function (m) { return [m, m.replace('-', '.')]; }), st.month);
+    h += multiField('key-type', '全部类型', types.map(function (t) { return [t, t]; }), st.type);
+    h += multiField('key-status', '全部状态', [['active', '正常'], ['risk', '延期风险'], ['delay', '延期'], ['planned', '未开展'], ['paused', '暂停'], ['cancel', '取消']], st.only);
+    h += multiField('key-pri', '全部优先级', [['P0', 'P0'], ['P1', 'P1'], ['P2', 'P2']], st.pri);
+    h += multiField('key-done', '全部完成情况', [['done', '已完成'], ['open', '未完成']], st.done);
+    h += multiField('key-month', '全部月份', keyMonths.map(function (m) { return [m, m.replace('-', '.')]; }), st.month);
     h += resetBtn('key');
     h += '<div class="spacer"></div><span class="count-pill">筛选 <b>' + list.length + '</b> / ' + D.keyProjects.length + '</span>';
     h += '<div class="seg" style="margin-left:6px"><button class="' + (st.sort === 'risk' ? 'on' : '') + '" data-keysort="risk">风险优先</button><button class="' + (st.sort === 'plan' ? 'on' : '') + '" data-keysort="plan">计划时间</button><button class="' + (st.sort === 'name' ? 'on' : '') + '" data-keysort="name">名称</button></div>';
@@ -3146,7 +3203,7 @@ function outOrderedBalls(arr, prog) {
     var st = state.out;
     var types = uniq(D.outsourcing.map(function (o) { return o.ptype; }));
     var list = D.outsourcing.filter(function (o) {
-      if (st.type && o.ptype !== st.type) return false;
+      if (!msHas(o.ptype, st.type)) return false;
       if (st.q && (o.name + ' ' + o.supplier + ' ' + o.sample1 + ' ' + o.result1 + ' ' + o.result2).toLowerCase().indexOf(st.q.toLowerCase()) < 0) return false;
       return true;
     });
@@ -3161,7 +3218,7 @@ function outOrderedBalls(arr, prog) {
     var h = '<div class="page-head"><div><h2>外协产品引进进度</h2></div><div class="head-meta"><div><span>跟单记录</span><b>' + D.outsourcing.length + '</b></div><div><span>已引进</span><b>' + adopted + '</b></div><div><span>在测</span><b>' + inTest + '</b></div></div></div>';
 
     h += '<div class="toolbar"><div class="field no-caret"><input id="out-q" type="search" placeholder="搜索产品 / 供应商 / 测试结果" value="' + esc(st.q) + '"></div>';
-    h += selectField('out-type', '全部品类', types.map(function (t) { return [t, t]; }), st.type);
+    h += multiField('out-type', '全部品类', types.map(function (t) { return [t, t]; }), st.type);
     h += '<button type="button" class="btn primary out-add-btn" data-act="out-add"><b>+</b> 新增</button>';
     h += '<div class="spacer"></div><span class="count-pill">显示 <b>' + list.length + '</b> / ' + D.outsourcing.length + '</span></div>';
 
@@ -3202,9 +3259,9 @@ function outOrderedBalls(arr, prog) {
     var depts = uniq(D.colors.map(function (c) { return c.dept; }));
     var list = D.colors.filter(function (c) {
       var cs = colorStatus(c);
-      if (st.spu && c.spu !== st.spu) return false;
-      if (st.status && cs !== st.status) return false;
-      if (st.dept && c.dept !== st.dept) return false;
+      if (!msHas(c.spu, st.spu)) return false;
+      if (!msHas(cs, st.status)) return false;
+      if (!msHas(c.dept, st.dept)) return false;
       if (st.q && (c.spu + ' ' + c.color + ' ' + c.ctype + ' ' + c.ref + ' ' + c.note).toLowerCase().indexOf(st.q.toLowerCase()) < 0) return false;
       return true;
     });
@@ -3243,9 +3300,9 @@ function outOrderedBalls(arr, prog) {
     h += '</div>';
 
     h += '<div class="toolbar"><div class="field no-caret"><input id="color-q" type="search" placeholder="搜索 SPU / 颜色 / 参考" value="' + esc(st.q) + '"></div>';
-    h += selectField('color-spu', '全部 SPU', spus.map(function (s) { return [s, s]; }), st.spu);
-    h += selectField('color-status', '全部状态', COLOR_STATUSES.map(function (s) { return [s, s]; }), st.status);
-    h += selectField('color-dept', '全部需求部门', depts.map(function (s) { return [s, s]; }), st.dept);
+    h += multiField('color-spu', '全部 SPU', spus.map(function (s) { return [s, s]; }), st.spu);
+    h += multiField('color-status', '全部状态', COLOR_STATUSES.map(function (s) { return [s, s]; }), st.status);
+    h += multiField('color-dept', '全部需求部门', depts.map(function (s) { return [s, s]; }), st.dept);
     h += resetBtn('color');
     h += '<button class="btn primary" data-act="color-add">＋ 新增项目</button>';
     h += '<button class="btn" data-act="open-recycle">回收站' + (APP.recycle.length ? ' (' + APP.recycle.length + ')' : '') + '</button>';
@@ -5368,6 +5425,32 @@ function poolAddRowHtml() {
       render();
       window.scrollTo(0, y);
     });
+    document.addEventListener('change', function (ev) {
+      var box = ev.target;
+      var det = box && box.closest ? box.closest('details[data-msid]') : null;
+      if (!det) return;
+      var fid = det.getAttribute('data-msid');
+      var target = MS_FILTERS[fid];
+      if (!target) return;
+      var store = state[target[0]];
+      if (!store) return;
+      var vals = [];
+      if (!box.hasAttribute('data-msall')) {
+        Array.prototype.forEach.call(det.querySelectorAll('input[data-msval]'), function (cb) {
+          if (cb.checked) vals.push(cb.getAttribute('data-msval'));
+        });
+      }
+      store[target[1]] = vals;
+      var y = window.scrollY;
+      render();
+      var next = document.querySelector('details[data-msid="' + fid + '"]');
+      if (next) next.open = true;
+      window.scrollTo(0, y);
+    });
+    document.addEventListener('click', function (ev) {
+      if (ev.target.closest && ev.target.closest('.msel')) return;
+      $$('details.msel-details[open]').forEach(function (d) { d.removeAttribute('open'); });
+    });
     $$('.nav-item').forEach(function (b) {
       b.addEventListener('click', function () {
         location.hash = '#/' + this.getAttribute('data-nav');
@@ -5440,7 +5523,7 @@ function poolAddRowHtml() {
         else if (act === 'reset-filters') {
           var sc = t.getAttribute('data-scope');
           if (sc === 'key') state.key = { q: '', type: '', pri: '', only: '', done: '', month: '', sort: 'risk' };
-          else if (sc === 'map') state.map = { type: '', q: '', status: '', pri: '', done: '' };
+          else if (sc === 'map') state.map = { type: '', q: '', status: '', pri: '', done: '', month: '' };
           else if (sc === 'pool') state.pool = { q: '', type: '', status: '', priority: '', done: '', key: '', sort: 'risk', col: '', dir: 1 };
           else if (sc === 'color') state.color = { q: '', spu: '', status: '', dept: '', col: 'due', dir: -1 };
           render();
