@@ -1734,14 +1734,28 @@ function renderOverviewCalendar() {
     var focus = [months[idx - 1], months[idx], months[idx + 1]].filter(Boolean);
     var focusH = '';
     focus.forEach(function (m) {
-      var items = projects.filter(function (k) { return monthKeyOf(k.plan) === m.key; });
+      var items = projects.filter(function (k) { return monthKeyOf(k.plan) === m.key; }).map(function (k) {
+        return { k: k, clone: false };
+      });
+      projects.forEach(function (k) {
+        var di = mapDelayInfo(k);
+        if (di && monthKeyOf(di.plan) === m.key) items.push({ k: k, clone: true, count: di.count, plan: di.plan });
+      });
       focusH += '<div class="ovm-month"><b>' + m.label + '</b>';
       if (!items.length) focusH += '<span class="faint" style="font-size:10px">无项目</span>';
       else {
         var groups = {};
-        items.forEach(function (k) { var t = k.type || '未分类'; (groups[t] = groups[t] || []).push(k); });
+        items.forEach(function (it) {
+          var t = it.k.type || '未分类';
+          (groups[t] = groups[t] || []).push(it);
+        });
         Object.keys(groups).forEach(function (t) {
-          focusH += '<div class="ovm-type"><span class="ovm-type-tag">' + esc(t) + '</span><div class="ovm-chips">' + groups[t].map(function (k) {
+          focusH += '<div class="ovm-type"><span class="ovm-type-tag">' + esc(t) + '</span><div class="ovm-chips">' + groups[t].map(function (it) {
+            var k = it.k;
+            if (it.clone) {
+              var ctip = k.name + ' · 延期分身\n延期 ' + it.count + ' 次\n延期后计划完成 ' + fmt(it.plan);
+              return '<span class="ovm-chip delay-clone" title="' + esc(ctip) + '">' + esc(k.name) + '<span class="map-clone-badge">' + (it.count > 99 ? '99+' : it.count) + '</span></span>';
+            }
             return '<span class="ovm-chip ' + mapKeyState(k) + '" title="' + esc(k.name + ' · ' + fmt(k.plan)) + '">' + esc((k.done === '已完成' ? '✓ ' : '') + k.name) + '</span>';
           }).join('') + '</div></div>';
         });

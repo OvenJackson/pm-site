@@ -1069,3 +1069,9 @@ th.sortable.sorted .sort-ind{opacity:1;color:var(--brand)}
 .msel-opt:hover{background:var(--surface-2);color:var(--text)}
 .msel-opt input{width:14px;height:14px;accent-color:var(--brand);flex:none}
 .msel-all{margin-bottom:4px;border-bottom:1px solid var(--line-2);border-radius:5px 5px 0 0;padding-bottom:8px}
+
+.ovm-chip.delay-clone{
+  position:relative;padding-right:20px;background-color:#7A141B;
+  background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.16) 0 3px,rgba(255,255,255,0) 3px 8px);
+  border-left-color:#3F0A0A;color:#FFF;
+}
