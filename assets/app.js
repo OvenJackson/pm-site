@@ -703,16 +703,24 @@
   }
 
   /* ---------- 工作日与 WBS 排期（与 project-dev-schedule 技能一致） ---------- */
-  var HOLIDAYS = {};
+  var HOLIDAYS = {}, MAKEUP_WORKDAYS = {};
   (function () {
-    var ranges = [[2026,1,1,3],[2026,2,15,23],[2026,4,4,6],[2026,5,1,5],[2026,6,19,21],[2026,9,25,27],[2026,10,1,7],[2027,1,1,3],[2027,2,5,13]];
+    var ranges = [
+      [2026,1,1,3],[2026,2,15,23],[2026,4,4,6],[2026,5,1,5],[2026,6,19,21],[2026,9,25,27],[2026,10,1,7],
+      [2027,1,1,3],[2027,2,5,13],[2027,4,3,5],[2027,5,1,5],[2027,6,9,9],[2027,9,15,15],[2027,10,1,7]
+    ];
     ranges.forEach(function (r) {
       var d = new Date(r[0], r[1] - 1, r[2]);
       var end = new Date(r[0], r[1] - 1, r[3]);
       while (d <= end) { HOLIDAYS[iso(d)] = true; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1); }
     });
+    ['2027-01-31','2027-02-14','2027-05-08','2027-09-26','2027-10-09'].forEach(function (d) { MAKEUP_WORKDAYS[d] = true; });
   })();
-  function isWorkdayDate(d) { return !HOLIDAYS[iso(d)] && d.getDay() !== 0 && d.getDay() !== 6; }
+  function isWorkdayDate(d) {
+    var k = iso(d);
+    if (MAKEUP_WORKDAYS[k]) return true;
+    return !HOLIDAYS[k] && d.getDay() !== 0 && d.getDay() !== 6;
+  }
   function nextWd(d) { d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1); while (!isWorkdayDate(d)) d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1); return d; }
   function prevWd(d) { d = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1); while (!isWorkdayDate(d)) d = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1); return d; }
   function addWdBack(end, n) { var d = new Date(end.getFullYear(), end.getMonth(), end.getDate()), c = 1; while (c < n) { d = prevWd(d); c++; } return d; }
