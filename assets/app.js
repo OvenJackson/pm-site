@@ -3431,6 +3431,7 @@ function outOrderedBalls(arr, prog) {
         return c.due ? diffDays(TODAY, c.due) : null;
       }
       if (key === 'status') return colorStatus(c);
+      if (key === 'done') return c.done || '';
       if (key === 'note') return c.note || '';
       return '';
     };
@@ -3462,7 +3463,7 @@ function outOrderedBalls(arr, prog) {
     h += '<div class="spacer"></div><span class="count-pill">显示 <b>' + list.length + '</b> / ' + D.colors.length + '</span></div>';
 
     h += '<div class="panel"><div class="panel-body flush"><div class="table-scroll"><table class="tbl"><thead><tr>';
-    h += sortTh('color', 'spu', 'SPU') + sortTh('color', 'color', '颜色') + sortTh('color', 'ctype', '项目类型') + sortTh('color', 'dept', '需求部门') + sortTh('color', 'due', '期望交付') + sortTh('color', 'trial', '试色方式') + sortTh('color', 'finish', '完成时间') + sortTh('color', 'cycle', '周期 / 剩余') + sortTh('color', 'status', '状态') + sortTh('color', 'note', '备注') + '<th>操作</th>';
+    h += sortTh('color', 'spu', 'SPU') + sortTh('color', 'color', '颜色') + sortTh('color', 'ctype', '项目类型') + sortTh('color', 'dept', '需求部门') + sortTh('color', 'due', '期望交付') + sortTh('color', 'trial', '试色方式') + sortTh('color', 'finish', '完成时间') + sortTh('color', 'cycle', '周期 / 剩余') + sortTh('color', 'status', '状态') + sortTh('color', 'done', '完成情况') + sortTh('color', 'note', '备注') + '<th>操作</th>';
     h += '</tr></thead><tbody>';
     list.forEach(function (c) {
       var s = poolState({ status: c.status, done: c.done, plan: c.due });
@@ -3478,11 +3479,12 @@ function outOrderedBalls(arr, prog) {
       h += '<td class="num">' + fmt(c.finish) + '</td>';
       h += '<td class="num ' + (c.done === '已完成' ? 'days-done' : (left != null && left < 0 ? 'days-hot' : '')) + '">' + (c.done === '已完成' ? (cyc != null ? cyc + ' 天' : '—') : left == null ? '—' : left < 0 ? '延期 ' + Math.abs(left) + ' 天' : '剩 ' + left + ' 天') + '</td>';
       h += '<td>' + colorStatusChip(colorStatus(c)) + '</td>';
+      h += '<td class="nowrap">' + doneTag(c.done) + '</td>';
       h += '<td class="ellip" title="' + esc(c.note) + '">' + esc(c.note || '—') + '</td>';
       h += '<td><div class="row-actions"><button data-act="color-del" data-id="' + esc(c.id) + '">删除</button></div></td>';
       h += '</tr>';
     });
-    if (!list.length) h += '<tr><td colspan="11"><div class="empty"><b>没有匹配的配色需求</b>调整筛选条件试试</div></td></tr>';
+    if (!list.length) h += '<tr><td colspan="12"><div class="empty"><b>没有匹配的配色需求</b>调整筛选条件试试</div></td></tr>';
     h += '</tbody></table></div></div></div>';
     return h;
   }
@@ -5126,12 +5128,14 @@ function poolAddRowHtml() {
       var color = el['color'].value.trim();
       if (!spu) { toast('请输入 SPU'); el['spu'].focus(); return; }
       if (!color) { toast('请输入颜色名'); el['color'].focus(); return; }
+      var finishVal = el['finish'].value || null;
       var patch = {
         spu: spu, color: color, ref: el['ref'].value.trim(),
         ctype: el['ctype'].value, dept: el['dept'].value,
         status: el['status'].value, due: el['due'].value || null,
         request: el['request'].value || null, trial: el['trial'].value.trim(),
-        finish: el['finish'].value || null, note: el['note'].value.trim()
+        finish: finishVal, done: finishVal ? '已完成' : (c.finish ? '未完成' : c.done),
+        note: el['note'].value.trim()
       };
       Object.assign(c, patch);
       APP.colorPatches[id] = Object.assign({}, APP.colorPatches[id] || {}, patch);
@@ -5275,12 +5279,14 @@ function poolAddRowHtml() {
       var spu = el['spu'].value.trim(), color = el['color'].value.trim();
       if (!spu) { toast('请输入 SPU'); el['spu'].focus(); return; }
       if (!color) { toast('请输入颜色名'); el['color'].focus(); return; }
+      var finishVal = el['finish'].value || null;
       var patch = {
         spu: spu, color: color, ref: el['ref'].value.trim(),
         ctype: el['ctype'].value, dept: el['dept'].value,
         status: el['status'].value, due: el['due'].value || null,
         request: el['request'].value || null, trial: el['trial'].value.trim(),
-        finish: el['finish'].value || null, note: el['note'].value.trim()
+        finish: finishVal, done: finishVal ? '已完成' : (c.finish ? '未完成' : c.done),
+        note: el['note'].value.trim()
       };
       Object.assign(c, patch);
       APP.colorPatches[id] = Object.assign({}, APP.colorPatches[id] || {}, patch);
