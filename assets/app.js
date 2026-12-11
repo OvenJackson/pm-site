@@ -1622,7 +1622,7 @@
     pool: { q: '', type: '', status: '', priority: '', done: '', key: '', sort: 'risk', col: '', dir: 1 },
     key: { q: '', type: '', pri: '', only: '', done: '', month: '', sort: 'risk' },
     out: { q: '', type: '' },
-    color: { q: '', spu: '', status: '', dept: '', col: 'due', dir: -1 },
+    color: { q: '', spu: '', status: '', dept: '', quick: '', col: 'due', dir: -1 },
     wbs: { proj: D.wbs[0] ? D.wbs[0].name : '', mode: 'list', only: 'all', month: '', closed: {} }
   };
 
@@ -3376,8 +3376,8 @@ function outOrderedBalls(arr, prog) {
     h += '<div class="spacer"></div><span class="count-pill">显示 <b>' + list.length + '</b> / ' + D.outsourcing.length + '</span></div>';
 
     h += '<div class="out-board">';
-    h += '<div class="out-pool-block"><div class="out-block-head"><div><b>寻源池</b><span>所有新寻源产品先进入这里</span></div><em>' + pool.length + ' 个</em></div>';
-    h += '<div class="out-container out-pool" data-outstage="寻源中">' + (pool.length ? pool.map(outBallHtml).join('') : '<div class="out-empty">把产品拖到这里开始寻源</div>') + '</div></div>';
+    h += '<div class="out-pool-block"><div class="out-block-head"><div><b>寻源池</b></div><em>' + pool.length + ' 个</em></div>';
+    h += '<div class="out-container out-pool" data-outstage="寻源中">' + (pool.length ? pool.map(outBallHtml).join('') : '') + '</div></div>';
 
     h += '<div class="out-lower"><div class="out-bowls">';
     [1, 2, 3, 4].forEach(function (idx) {
@@ -3406,8 +3406,37 @@ function outOrderedBalls(arr, prog) {
     var cls = status === '延期' ? 'delay' : status === '延期风险' ? 'risk' : status === '取消' ? 'cancel' : status === '未开展' ? 'planned' : 'done';
     return chip(cls, status);
   }
+  function isColorDone(c) { return c.done === '已完成'; }
+  function isColorOpen(c) { return c.done !== '已完成'; }
+  function isColorDoing(c) { return c.done !== '已完成' && colorStatus(c) === '正常'; }
+  function isColorDelayed(c) { return c.done !== '已完成' && (colorStatus(c) === '延期' || colorStatus(c) === '延期风险'); }
+  function colorMonthStats() {
+    var map = {};
+    var ensure = function (key) {
+      if (!key) return null;
+      if (!map[key]) map[key] = { key: key, label: key.replace('-', '.'), short: (+key.slice(5)) + '月', planned: 0, done: 0, onTime: 0 };
+      return map[key];
+    };
+    (D.meta.months || []).forEach(function (m) { ensure(m.key); });
+    D.colors.forEach(function (c) {
+      var d = ensure(c.due ? String(c.due).slice(0, 7) : '');
+      if (!d) return;
+      d.planned++;
+      if (c.done === '已完成') {
+        d.done++;
+        if (c.finish && c.due && c.finish <= c.due) d.onTime++;
+      }
+    });
+    return Object.keys(map).sort().map(function (k) {
+      var d = map[k];
+      d.rate = d.planned ? Math.round(d.done / d.planned * 100) : 0;
+      d.onTimeRate = d.planned ? Math.round(d.onTime / d.planned * 100) : 0;
+      return d;
+    });
+  }
   function viewColor() {
     var st = state.color;
+    var curKey = currentMonthKey();
     var spus = uniq(D.colors.map(function (c) { return c.spu; }));
     var depts = uniq(D.colors.map(function (c) { return c.dept; }));
     var list = D.colors.filter(function (c) {
@@ -3415,6 +3444,10 @@ function outOrderedBalls(arr, prog) {
       if (!msHas(c.spu, st.spu)) return false;
       if (!msHas(cs, st.status)) return false;
       if (!msHas(c.dept, st.dept)) return false;
+      if (st.quick === 'done' && !isColorDone(c)) return false;
+      if (st.quick === 'doing' && !isColorDoing(c)) return false;
+      if (st.quick === 'open' && !isColorOpen(c)) return false;
+      if (st.quick === 'delay' && !isColorDelayed(c)) return false;
       if (st.q && (c.spu + ' ' + c.color + ' ' + c.ctype + ' ' + c.ref + ' ' + c.note).toLowerCase().indexOf(st.q.toLowerCase()) < 0) return false;
       return true;
     });
@@ -3436,21 +3469,36 @@ function outOrderedBalls(arr, prog) {
       return '';
     };
     list.sort(function (a, b) { return sortCompare(colorSortVal(a, st.col), colorSortVal(b, st.col), st.dir || 1); });
-    var done = D.colors.filter(function (c) { return c.done === '已完成'; }).length;
-    var doing = D.colors.filter(function (c) { return c.done !== '已完成' && c.status === '正常'; }).length;
-    var paused = D.colors.filter(function (c) { return colorStatus(c) === '未开展'; }).length;
-    var open = D.colors.filter(function (c) { return c.done !== '已完成'; }).length;
+    var done = D.colors.filter(isColorDone).length;
+    var delayed = D.colors.filter(isColorDelayed).length;
+    var open = D.colors.filter(isColorOpen).length;
+    var monthOpen = D.colors.filter(function (c) { return isColorOpen(c) && c.due && String(c.due).slice(0, 7) === curKey; }).length;
+    var monthDelayed = D.colors.filter(function (c) { return isColorDelayed(c) && c.due && String(c.due).slice(0, 7) === curKey; }).length;
     var ccs = colorCycleStats();
+
+    var monthStats = colorMonthStats();
+    var curDate = parse(curKey + '-01');
+    var prevKey = curDate ? iso(addMonthsDate(curDate, -1)).slice(0, 7) : '';
+    var curStat = monthStats.filter(function (d) { return d.key === curKey; })[0] || null;
+    var prevStat = monthStats.filter(function (d) { return d.key === prevKey; })[0] || null;
+    var curRate = curStat && curStat.planned ? curStat.onTimeRate : null;
+    var prevRate = prevStat && prevStat.planned ? prevStat.onTimeRate : null;
+    var rateDelta = curRate != null && prevRate != null ? curRate - prevRate : null;
+    var cmpTxt = rateDelta == null ? '环比上月 —' : rateDelta > 0 ? '↑ 环比上月 +' + rateDelta + '%' : rateDelta < 0 ? '↓ 环比上月 ' + rateDelta + '%' : '→ 环比上月持平';
+    var doneColors = D.colors.filter(function (c) { return c.done === '已完成' && c.due && c.finish; });
+    var allOnTime = doneColors.filter(function (c) { return c.finish <= c.due; }).length;
+    var allRate = doneColors.length ? Math.round(allOnTime / doneColors.length * 100) : 0;
+    var onTimeFoot = '<span style="display:block;white-space:normal;line-height:1.5">' + cmpTxt + '<br>全部项目按时完成率 ' + allRate + '%</span>';
 
     var h = '';
 
     h += '<div class="kpis" style="grid-template-columns:repeat(6,minmax(0,1fr))">';
     h += kpi('配色需求', D.colors.length, '条', 'info', '01', '覆盖 ' + spus.length + ' 个 SPU');
-    h += kpi('已完成', done, '条', 'ok', '02', '完成率 ' + pct(done, D.colors.length) + '%');
-    h += kpi('进行中', doing, '条', 'warm', '03', '正常推进中的需求');
-    h += kpi('未完成', open, '条', 'warm', '04', '尚未完成的配色需求');
-    h += kpi('延期未完成', paused, '条', 'mute', '05', '尚未完成的延期配色需求');
-    h += kpi('平均周期', ccs.avg, '天', 'info', '06', '最长 ' + (ccs.max == null ? '—' : ccs.max + ' 天') + ' · 最短 ' + (ccs.min == null ? '—' : ccs.min + ' 天'));
+    h += kpi('已完成', done, '条', 'ok', '02', '完成率 ' + pct(done, D.colors.length) + '%', 'color-quick', '', '', 'done');
+    h += kpi('未完成', open, '条', 'warm', '03', '本月未完成 ' + monthOpen + ' 条', 'color-quick', '', '', 'open');
+    h += kpi('延期未完成', delayed, '条', 'mute', '04', '本月延期未完成 ' + monthDelayed + ' 条', 'color-quick', '', '', 'delay');
+    h += kpi('按时完成率', curRate == null ? '—' : curRate, curRate == null ? '' : '%', 'ok', '05', onTimeFoot, 'color-ontime');
+    h += kpi('平均周期', ccs.avg, '天', 'info', '06', '最长 ' + (ccs.max == null ? '—' : ccs.max + ' 天') + ' · 最短 ' + (ccs.min == null ? '—' : ccs.min + ' 天'), 'color-cycle-top');
     h += '</div>';
 
     h += '<div class="toolbar"><div class="field no-caret"><input id="color-q" type="search" placeholder="搜索 SPU / 颜色 / 参考" value="' + esc(st.q) + '"></div>';
@@ -3863,11 +3911,12 @@ function outOrderedBalls(arr, prog) {
   function openModal(title, html) {
     $('#modalTitle').textContent = title;
     $('#modalBody').innerHTML = html;
+    var m = document.querySelector('.modal'); if (m) m.style.width = '';
     $('#modalMask').hidden = false;
   }
   function closeModal() {
     $('#modalMask').hidden = true;
-    var m = document.querySelector('.modal'); if (m) m.classList.remove('wide');
+    var m = document.querySelector('.modal'); if (m) { m.classList.remove('wide'); m.style.width = ''; }
   }
 
   var ANCHOR_STAGE = { '1.4': 0, '2.6': 1, '3.2': 2, '4.2': 3, '5.4': 4 };
@@ -5298,6 +5347,113 @@ function poolAddRowHtml() {
     });
   }
 
+  function colorChartSeries() {
+    var all = colorMonthStats();
+    var cur = currentMonthKey();
+    var curDate = parse(cur + '-01');
+    var nextKey = curDate ? iso(addMonthsDate(curDate, 1)).slice(0, 7) : cur;
+    var series = all.filter(function (d) {
+      if (!d.planned) return false;
+      return state.year ? true : d.key <= nextKey;
+    });
+    if (!series.length) series = all.filter(function (d) { return d.planned; });
+    return series;
+  }
+  function colorLineChartSvg(series) {
+    var W = 760, H = 300, L = 34, R = 16, T = 20, B = 34, cw = W - L - R, ch = H - T - B;
+    var maxC = Math.max(1, series.reduce(function (a, d) { return Math.max(a, d.planned, d.done, d.onTime); }, 0));
+    var step = cw / series.length;
+    var bars = '', pts = '', ptsOn = '', dots = '', odots = '';
+    for (var g = 0; g <= 2; g++) {
+      var gy = T + ch - ch * g / 2;
+      bars += '<line x1="' + L + '" y1="' + gy + '" x2="' + (W - R) + '" y2="' + gy + '" stroke="#EAE6DC"></line>';
+    }
+    series.forEach(function (d, i) {
+      var x = L + i * step, bw = Math.max(3, step * 0.21);
+      var px = x + step * 0.15;
+      var ph = d.planned / maxC * ch, ah = d.done / maxC * ch, oh = d.onTime / maxC * ch;
+      var pTip = d.label + ' 计划完成：' + d.planned + ' 项';
+      var aTip = d.label + ' 实际完成：' + d.done + ' 项';
+      var oTip = d.label + ' 按时完成：' + d.onTime + ' 项';
+      var rTip = d.label + ' 完成率：' + d.rate + '%（' + d.done + '/' + d.planned + '）';
+      var orTip = d.label + ' 按时完成率：' + d.onTimeRate + '%（' + d.onTime + '/' + d.planned + '）';
+      var overlap = d.rate === d.onTimeRate;
+      var cTip = d.label + ' 完成率：' + d.rate + '%（' + d.done + '/' + d.planned + '）\n按时完成率：' + d.onTimeRate + '%（' + d.onTime + '/' + d.planned + '）';
+      bars += '<rect data-ovm="' + esc(pTip) + '" x="' + px + '" y="' + (T + ch - ph) + '" width="' + bw + '" height="' + ph + '" fill="#8FA3B8"><title>' + esc(pTip) + '</title></rect>';
+      bars += '<rect data-ovm="' + esc(aTip) + '" x="' + (px + bw + 2) + '" y="' + (T + ch - ah) + '" width="' + bw + '" height="' + ah + '" fill="#107C10"><title>' + esc(aTip) + '</title></rect>';
+      bars += '<rect data-ovm="' + esc(oTip) + '" x="' + (px + 2 * (bw + 2)) + '" y="' + (T + ch - oh) + '" width="' + bw + '" height="' + oh + '" fill="#0078D4"><title>' + esc(oTip) + '</title></rect>';
+      var cx = x + step / 2;
+      var cy = T + ch - d.rate / 100 * ch;
+      var oy = T + ch - d.onTimeRate / 100 * ch;
+      pts += (i ? ' ' : '') + cx + ',' + cy;
+      ptsOn += (i ? ' ' : '') + cx + ',' + oy;
+      dots += '<circle data-ovm="' + esc(overlap ? cTip : rTip) + '" cx="' + cx + '" cy="' + cy + '" r="2.6" fill="#CA5010"><title>' + esc(overlap ? cTip : rTip) + '</title></circle>';
+      odots += '<circle data-ovm="' + esc(overlap ? cTip : orTip) + '" cx="' + cx + '" cy="' + oy + '" r="7" fill="transparent" pointer-events="all"><title>' + esc(overlap ? cTip : orTip) + '</title></circle>' +
+        '<circle cx="' + cx + '" cy="' + oy + '" r="2.4" fill="#F2C811" pointer-events="none"></circle>';
+      bars += '<text x="' + cx + '" y="' + (H - 8) + '" font-size="9.5" text-anchor="middle" fill="#4B4A47">' + esc(d.label.slice(2)) + '</text>';
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="配色月度完成情况">' + bars +
+      '<polyline points="' + ptsOn + '" fill="none" stroke="#F2C811" stroke-width="1.8" stroke-dasharray="5 4"></polyline>' +
+      '<polyline points="' + pts + '" fill="none" stroke="#CA5010" stroke-width="1.8"></polyline>' + dots + odots +
+      '<text x="' + (L - 4) + '" y="' + (T + 4) + '" font-size="9.5" text-anchor="end" fill="#4B4A47">' + maxC + '</text>' +
+      '<text x="' + (L - 4) + '" y="' + (T + ch) + '" font-size="9.5" text-anchor="end" fill="#4B4A47">0</text></svg>';
+  }
+  function bindChartTips() {
+    var chart = document.querySelector('#modalBody .ovm-chart');
+    var tip = chart && chart.querySelector('.ovm-tip');
+    if (!chart || !tip) return;
+    $$('[data-ovm]', chart).forEach(function (el) {
+      var show = function (ev) {
+        tip.textContent = el.getAttribute('data-ovm');
+        tip.hidden = false;
+        var r = chart.getBoundingClientRect();
+        var x = ev.clientX - r.left + 10, y = ev.clientY - r.top - 28;
+        if (x > r.width - 370) x = Math.max(0, r.width - 370);
+        if (y < 0) y = 0;
+        tip.style.left = x + 'px';
+        tip.style.top = y + 'px';
+      };
+      el.addEventListener('mouseenter', show);
+      el.addEventListener('mousemove', show);
+      el.addEventListener('mouseleave', function () { tip.hidden = true; });
+    });
+  }
+  function openColorOnTimeModal() {
+    var series = colorChartSeries();
+    var h = '<div class="legend" style="margin-bottom:6px"><span><i style="background:#8FA3B8"></i>计划完成</span><span><i style="background:#107C10"></i>实际完成</span><span><i style="background:#0078D4"></i>按时完成</span><span><i style="background:#CA5010"></i>完成率</span><span><i style="background:none;border-top:2px dashed #F2C811;height:0;border-radius:0"></i>按时完成率</span></div>';
+    h += '<div class="ovm-chart" style="position:relative">' + (series.length ? colorLineChartSvg(series) : '<div class="empty">暂无配色数据</div>') + '<div class="ovm-tip" hidden></div></div>';
+    openModal('配色月度完成情况', h);
+    var modal = document.querySelector('.modal'); if (modal) modal.style.width = 'min(900px,96vw)';
+    bindChartTips();
+  }
+  function openColorCycleTopModal() {
+    var items = D.colors.filter(function (c) { return c.done === '已完成' && c.request && c.finish; })
+      .map(function (c) { return { c: c, days: diffDays(c.request, c.finish) }; })
+      .filter(function (x) { return x.days != null && x.days >= 0; });
+    var long5 = items.slice().sort(function (a, b) { return b.days - a.days; }).slice(0, 5);
+    var short5 = items.slice().sort(function (a, b) { return a.days - b.days; }).slice(0, 5);
+    var row = function (x, i) {
+      var c = x.c;
+      return '<tr><td class="num">' + (i + 1) + '</td>' +
+        '<td class="name"><span class="swatch" style="' + colorStyle(c.color, c.ref) + '"></span> ' + esc(c.spu) + '</td>' +
+        '<td><b style="font-weight:600">' + esc(c.color) + '</b>' + (c.ref ? '<small style="display:block;color:var(--faint);font-size:9.5px">' + esc(c.ref) + '</small>' : '') + '</td>' +
+        '<td class="muted nowrap">' + esc(c.ctype) + '</td>' +
+        '<td class="nowrap">' + esc(c.dept) + '</td>' +
+        '<td class="num">' + fmt(c.due) + '</td>' +
+        '<td class="num">' + fmt(c.finish) + '</td>' +
+        '<td class="num"><b>' + x.days + ' 天</b></td></tr>';
+    };
+    var table = function (list) {
+      if (!list.length) return '<tr><td colspan="8"><div class="empty">暂无已完成的配色项目</div></td></tr>';
+      return list.map(row).join('');
+    };
+    var head = '<th>#</th><th>SPU</th><th>颜色</th><th>项目类型</th><th>需求部门</th><th>期望交付</th><th>完成时间</th><th>周期</th>';
+    var h = '<div class="drawer-section"><div class="ds-title">周期最长 TOP5</div><table class="tbl"><thead><tr>' + head + '</tr></thead><tbody>' + table(long5) + '</tbody></table></div>';
+    h += '<div class="drawer-section"><div class="ds-title">周期最短 TOP5</div><table class="tbl"><thead><tr>' + head + '</tr></thead><tbody>' + table(short5) + '</tbody></table></div>';
+    openModal('配色完成周期 TOP5', h);
+    var modal = document.querySelector('.modal'); if (modal) modal.style.width = 'min(1120px,97vw)';
+  }
+
   /* ---------------- 搜索 ---------------- */
   var SEARCH_INDEX = [];
   D.pool.forEach(function (p) { SEARCH_INDEX.push({ kind: '项目池', name: p.name, sub: p.type + ' · ' + p.owner, act: 'open-pool', id: p.id }); });
@@ -5724,6 +5880,9 @@ function poolAddRowHtml() {
         else if (act === 'open-map') { openMap(t.getAttribute('data-type'), t.getAttribute('data-text')); }
         else if (act === 'open-out') { openOut(id); }
         else if (act === 'open-color') { openColor(id); }
+        else if (act === 'color-quick') { state.color.quick = t.getAttribute('data-keydone') || ''; render(); }
+        else if (act === 'color-ontime') { openColorOnTimeModal(); }
+        else if (act === 'color-cycle-top') { openColorCycleTopModal(); }
         else if (act === 'open-product-cycle') { openProductCycleModal(); }
         else if (act === 'open-cycle-dim') { openCycleDimensionModal(t.getAttribute('data-dim')); }
         else if (act === 'out-add') { openOutAdd(); }
@@ -5757,7 +5916,7 @@ function poolAddRowHtml() {
           else if (sc === 'key') state.key = { q: '', type: '', pri: '', only: '', done: '', month: '', sort: 'risk' };
           else if (sc === 'map') state.map = { type: '', q: '', status: '', pri: '', done: '', month: '' };
           else if (sc === 'pool') state.pool = { q: '', type: '', status: '', priority: '', done: '', key: '', sort: 'risk', col: '', dir: 1 };
-          else if (sc === 'color') state.color = { q: '', spu: '', status: '', dept: '', col: 'due', dir: -1 };
+          else if (sc === 'color') state.color = { q: '', spu: '', status: '', dept: '', quick: '', col: 'due', dir: -1 };
           render();
         }
         else if (act === 'goto-key') {
