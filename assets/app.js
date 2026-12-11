@@ -974,7 +974,7 @@
 
   function shiftWbsMonths(name, delta) {
     if (!delta) return;
-    var w = findWbs(name);
+    var w = findWbsAny(name);
     if (!w) return;
     w.phases.forEach(function (ph) {
       ph.tasks.forEach(function (t) {
@@ -984,7 +984,7 @@
         if (t.start) t.month = parse(t.start).getFullYear() + '年' + (parse(t.start).getMonth() + 1) + '月';
       });
     });
-    APP.wbsOverride[name] = cloneObj(w.phases);
+    APP.wbsOverride[w.name] = cloneObj(w.phases);
     appSave();
   }
 
@@ -3885,13 +3885,36 @@ function outOrderedBalls(arr, prog) {
     if (APP.unkeyed.indexOf(name) < 0) APP.unkeyed.push(name);
   }
 
+  function wbsTemplateMonths(w) {
+    if (!w || !w.phases || !w.phases.length) return null;
+    if (w.phases.length === 3) return '3';
+    var six = w.phases.some(function (ph) {
+      return ph.tasks.some(function (t) { return String(t.name).indexOf('外发小试') >= 0; });
+    });
+    return six ? '6' : '4';
+  }
+  function wbsMatchesMonths(w, months) {
+    if (!w || !w.phases) return false;
+    var six = w.phases.some(function (ph) {
+      return ph.tasks.some(function (t) { return String(t.name).indexOf('外发小试') >= 0; });
+    });
+    if (months === '3') return w.phases.length === 3;
+    if (months === '6') return w.phases.length === 5 && six;
+    return w.phases.length === 5 && !six;
+  }
+
   function openProjectForm(mode, id) {
     var isEdit = mode !== 'pool-add';
     var src = null;
     if (mode === 'pool-edit') src = D.pool.filter(function (x) { return x.id === id; })[0];
     else if (mode === 'key-edit') src = D.keyProjects.filter(function (x) { return x.id === id; })[0];
     var w = src ? findWbsAny(src.name) : null;
-    var months = isEdit ? (src && isShortType(src.type) ? (w && w.phases.length >= 5 ? '4' : '3') : '6') : '';
+    var wMonths = wbsTemplateMonths(w);
+    var months = '';
+    if (isEdit) {
+      if (src && isShortType(src.type)) months = wMonths === '4' ? '4' : '3';
+      else months = wMonths === '4' ? '4' : '6';
+    }
     var anchorVal = '';
     var anchorDateVal = '';
     var genOn = !!(w || (src && src.isKey));
@@ -4338,10 +4361,14 @@ function poolAddRowHtml() {
     var w = findWbsAny(name);
     var short = isShortType(data.type);
     var genMonths = data.months || (short ? '3' : '4');
-    var expectPhases = genMonths === '3' ? 3 : 5;
     if (data.genWbs) {
       if (APP.wbsHidden[name]) { restoreWbs(name); APP.mapPlan[name] = newPlan; return; }
-      if (!w || (short && w.phases.length !== expectPhases)) { upsertWbs(name, +genMonths, newPlan); APP.mapPlan[name] = newPlan; return; }
+      if (!w || !wbsMatchesMonths(w, genMonths)) {
+        var wbsName = w ? w.name : name;
+        upsertWbs(wbsName, +genMonths, newPlan);
+        APP.mapPlan[name] = newPlan;
+        return;
+      }
     } else if (w) {
       hideWbs(name);
     }
