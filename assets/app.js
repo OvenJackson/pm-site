@@ -2386,10 +2386,13 @@ function renderMonthlyWbsProgressPanel() {
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
 
+    var months = D.meta.months;
+    var firstMonthKey = months.length ? months[0].key : '2026-01';
     var doneSel = msList(st.done);
     var monthSel = msList(st.month);
     var byActualForDone = doneSel.indexOf('done') >= 0;
     var list = D.keyProjects.filter(function (k) {
+      if (k.plan && k.plan.slice(0, 7) < firstMonthKey) return false;
       if (!msHas(k.type, st.type)) return false;
       if (!msHas(k.priority || '', st.pri)) return false;
       if (!msHas(displayStatus(k).key, st.status)) return false;
@@ -2398,7 +2401,6 @@ function renderMonthlyWbsProgressPanel() {
       return true;
     });
 
-    var months = D.meta.months;
     if (monthSel.length) {
       list = list.filter(function (k) {
         var mk = mapPrimaryMonth(k, byActualForDone);
@@ -2503,7 +2505,7 @@ function renderMonthlyWbsProgressPanel() {
       h += '</div></div>';
     }
 
-    h += '<div class="map-foot"><span>提示：默认按计划完成时间落位；完成情况筛选包含“已完成”时，已完成项目按实际完成月份落位，未完成项目仍按计划完成月份落位；延期项目在最新延期计划完成月份生成深红色灰白底纹分身，右上角为延期次数角标，项目完成后分身消失。计划时间早于 2026.01、晚于 2027.04 或未填写的项目归入“窗口外 / 待定”。</span><span>共 ' + D.keyProjects.length + ' 个重点项目 · 横向滚动查看 2026.01 — 2027.04</span></div>';
+    h += '<div class="map-foot"><span>提示：默认按计划完成时间落位；完成情况筛选包含“已完成”时，已完成项目按实际完成月份落位，未完成项目仍按计划完成月份落位；延期项目在最新延期计划完成月份生成深红色灰白底纹分身，右上角为延期次数角标，项目完成后分身消失。计划时间早于 2026.01 的重点项目不在本图中展示；晚于 2027.04 或未填写的项目归入“窗口外 / 待定”。</span><span>共 ' + D.keyProjects.length + ' 个重点项目 · 横向滚动查看 2026.01 — 2027.04</span></div>';
     return h;
   }
 
