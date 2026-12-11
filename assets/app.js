@@ -643,9 +643,21 @@
     D.pool = D.pool.filter(function (p) { return !recycleIds[p.id] && !purgedIds[p.id]; });
 
     Object.keys(APP.keyPatches || {}).forEach(function (id) {
-      var k = D.keyProjects.filter(function (x) { return x.id === id; })[0];
       var patch = APP.keyPatches[id];
-      if (k && patch && (patch.name === k.name || id.indexOf('kp') === 0)) Object.assign(k, patch);
+      if (!patch) return;
+      var k = D.keyProjects.filter(function (x) { return x.id === id; })[0];
+      var byName = false;
+      if (!k && id.indexOf('kp') === 0 && patch.name) {
+        k = D.keyProjects.filter(function (x) { return x.name === patch.name; })[0];
+        byName = !!k;
+      }
+      if (!k) return;
+      if (byName) {
+        var clean = cloneObj(patch); delete clean.id; delete clean.name;
+        Object.assign(k, clean);
+      } else if (patch.name === k.name || id.indexOf('kp') === 0) {
+        Object.assign(k, patch);
+      }
     });
     D.keyProjects = D.keyProjects.filter(function (k) {
       return !unkeyed[k.name] && !purgedIds[k.id] && !recycleIds[k.id] && !recycleNames[k.name] && !purgedNames[k.name];
@@ -2466,10 +2478,6 @@ function renderMonthlyWbsProgressPanel() {
         }).forEach(function (k) {
           var mk = mapPrimaryMonth(k, byActualForDone);
           var ci = mk ? months.findIndex(function (m) { return m.key === mk; }) : -1;
-          if (ci < 0 && !byActualForDone && k.done === '已完成' && k.actual) {
-            var ak = monthKeyOf(k.actual);
-            ci = ak ? months.findIndex(function (m) { return m.key === ak; }) : -1;
-          }
           if (ci >= 0 && (!monthSel.length || monthSel.indexOf(months[ci].key) >= 0)) cells[ci].push(k);
           else if (!monthSel.length && ci < 0 && (!state.year || !k.plan)) undef.push(k);
           var di = mapDelayInfo(k);
@@ -3848,11 +3856,25 @@ function outOrderedBalls(arr, prog) {
     return iso(lastWd(target.getFullYear(), target.getMonth() + 1));
   }
 
+  function syncKeyFromPool(k, p) {
+    k.type = p.type; k.status = p.status; k.done = p.done;
+    k.owner = p.owner; k.plan = p.plan; k.actual = p.actual;
+    k.priority = p.priority; k.note = p.note;
+    k.started = p.started; k.founded = p.founded;
+    k.smallReview = p.smallReview; k.pilotReview = p.pilotReview;
+    return k;
+  }
   function ensureKey(p) {
     var k = D.keyProjects.filter(function (x) { return x.name === p.name; })[0];
-    if (!k) { k = poolToKey(p); D.keyProjects.push(k); }
+    if (!k) {
+      var orig = (D_ALL && D_ALL.keyProjects || []).filter(function (x) { return x.name === p.name; })[0];
+      k = orig ? cloneObj(orig) : poolToKey(p);
+      syncKeyFromPool(k, p);
+      D.keyProjects.push(k);
+    }
     p.isKey = true;
     APP.unkeyed = (APP.unkeyed || []).filter(function (n) { return n !== p.name; });
+    APP.mapPlan[p.name] = p.plan || null;
     APP.keyPatches[k.id] = cloneObj(k);
     return k;
   }
