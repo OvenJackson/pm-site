@@ -980,7 +980,6 @@
       ph.tasks.forEach(function (t) {
         if (t.start) t.start = iso(addMonthsDate(parse(t.start), delta));
         if (t.end) t.end = iso(addMonthsDate(parse(t.end), delta));
-        if (t.actual) t.actual = iso(addMonthsDate(parse(t.actual), delta));
         if (t.start) t.month = parse(t.start).getFullYear() + '年' + (parse(t.start).getMonth() + 1) + '月';
       });
     });
@@ -992,14 +991,41 @@
     var w = buildWbsProject(name, months, planDate);
     if (!w) return null;
     APP.wbsDeleted = (APP.wbsDeleted || []).filter(function (n) { return n !== name; });
-    if (OV.wbs) {
-      var changed = false;
-      Object.keys(OV.wbs).forEach(function (k) {
-        if (k.indexOf(name + '|') === 0) { delete OV.wbs[k]; changed = true; }
+    var old = findWbs(name);
+    var oldByKey = {}, oldBySeq = {};
+    if (old) old.phases.forEach(function (ph) {
+      ph.tasks.forEach(function (t) {
+        oldByKey[t.taskKey] = t;
+        if (!oldBySeq[t.seq]) oldBySeq[t.seq] = t;
       });
+    });
+    w.phases.forEach(function (ph) {
+      ph.tasks.forEach(function (t) {
+        var src = oldByKey[t.taskKey] || oldBySeq[t.seq];
+        if (!src || (src.name && t.name && src.name !== t.name)) return;
+        ['done', 'actual', 'status', 'notDo'].forEach(function (f) {
+          if (Object.prototype.hasOwnProperty.call(src, f)) t[f] = src[f];
+        });
+      });
+    });
+    if (OV.wbs) {
+      var changed = false, progress = {}, newKeys = {};
+      w.phases.forEach(function (ph) { ph.tasks.forEach(function (t) { newKeys[t.taskKey] = true; }); });
+      Object.keys(OV.wbs).forEach(function (k) {
+        if (k.indexOf(name + '|') !== 0) return;
+        changed = true;
+        var o = OV.wbs[k] || {}, keep = {};
+        if (newKeys[k]) {
+          ['done', 'actual', 'notDo'].forEach(function (f) {
+            if (Object.prototype.hasOwnProperty.call(o, f)) keep[f] = o[f];
+          });
+          if (Object.keys(keep).length) progress[k] = keep;
+        }
+        delete OV.wbs[k];
+      });
+      Object.keys(progress).forEach(function (k) { OV.wbs[k] = progress[k]; });
       if (changed) saveOV();
     }
-    var old = findWbs(name);
     if (old) { old.phases = w.phases; }
     else D.wbs.push(w);
     APP.wbsOverride[name] = cloneObj(w.phases);
@@ -2851,7 +2877,7 @@ function renderMonthlyWbsProgressPanel() {
         if (key === 'owner') return p.owner || '';
         if (key === 'priority') return p.priority || '';
         if (key === 'phase') return p.phase || '';
-        if (key === 'started') return projectWbsInfo(p.name).firstStart || p.started || null;
+        if (key === 'started') return p.started || null;
         if (key === 'plan') return p.plan || null;
         if (isAccessoryProject(p)) {
           if (key === 'founded' || key === 'small' || key === 'pilot' || key === 'smallcycle' || key === 'pilotcycle') return null;
@@ -2919,7 +2945,7 @@ function renderMonthlyWbsProgressPanel() {
       h += '<td class="nowrap">' + personTag(p.owner) + '</td>';
       h += '<td>' + (p.priority ? tag(p.priority, p.priority === 'P0' ? 'rust' : p.priority === 'P1' ? 'amber' : 'gray') : '<span class="faint">—</span>') + '</td>';
       var pinfo = projectWbsInfo(p.name);
-      var pStart = pinfo.firstStart || p.started;
+      var pStart = p.started;
       var accessory = isAccessoryProject(p);
       var pFound = accessory ? null : projectKickDate(p);
       var pSmall = accessory ? null : projectSmallDate(p);
@@ -4524,13 +4550,13 @@ function poolAddRowHtml() {
     h += '</tr></thead><tbody>';
     if (!items.length) h += '<tr><td colspan="17"><div class="empty">暂无产品开发周期数据</div></td></tr>';
     items.forEach(function (x) {
-      var p = x.p, info = projectWbsInfo(p.name), isKey = p.isKey || D.keyProjects.some(function (k) { return k.name === p.name; });
+      var p = x.p, isKey = p.isKey || D.keyProjects.some(function (k) { return k.name === p.name; });
       h += '<tr>';
       h += '<td class="name">' + (isKey ? '<span class="key-star">⭐</span>' : '') + delayName(p.name, p) + '</td>';
       h += '<td class="nowrap">' + typeTag(p.type) + '</td>';
       h += '<td class="nowrap">' + personTag(p.owner) + '</td>';
       h += '<td>' + (p.priority ? tag(p.priority, p.priority === 'P0' ? 'rust' : p.priority === 'P1' ? 'amber' : 'gray') : '<span class="faint">—</span>') + '</td>';
-      h += '<td class="num">' + fmt(info.firstStart || p.started) + '</td>';
+      h += '<td class="num">' + fmt(p.started) + '</td>';
       h += '<td class="num plan-cell">' + planRange(p) + '</td>';
       var accessory = isAccessoryProject(p);
       var smallCycle = accessory ? null : projectSmallCycle(p), pilotCycle = accessory ? null : projectPilotCycle(p);
@@ -4715,7 +4741,7 @@ function poolAddRowHtml() {
     if (p.note) h += '<div class="drawer-section"><div class="ds-title">备注 / 风险说明</div><div class="note-box">' + esc(p.note) + '</div></div>';
     h += '<div class="drawer-section"><div class="ds-title">项目信息</div><div class="drawer-edit-hint">日期字段可直接编辑，保存后同步至项目池与重点项目</div><dl class="kv">';
     h += '<dt>负责人</dt><dd>' + personTag(p.owner) + '</dd>';
-    h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.firstStart || p.started || '') + '" data-pooledit="start" data-id="' + p.id + '"></dd>';
+    h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(p.started || '') + '" data-pooledit="start" data-id="' + p.id + '"></dd>';
     if (!isAccessoryProject(p)) {
       h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.kickActual || p.founded || '') + '" data-pooledit="kick" data-id="' + p.id + '"></dd>';
       h += '<dt>小试完成时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.smallActual || p.smallReview || '') + '" data-pooledit="small" data-id="' + p.id + '"></dd>';
@@ -4754,14 +4780,6 @@ function poolAddRowHtml() {
     var w = wbsFor(p.name);
     if (kind === 'start') {
       p.started = val || null;
-      if (w) {
-        var first = flattenWbs(w).map(taskEff).filter(function (t) { return t.start; }).sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); })[0];
-        if (first && val) {
-          var delta = diffDays(first.start, val);
-          var newEnd = first.end ? iso(new Date(parse(first.end).getTime() + delta * 86400000)) : first.end;
-          setOV('wbs', first.taskKey, { start: val, end: newEnd });
-        }
-      }
       if (key) { key.started = val || null; APP.keyPatches[key.id] = cloneObj(key); }
     } else if (kind === 'kick') {
       p.founded = val || null;
@@ -4811,7 +4829,7 @@ function poolAddRowHtml() {
     if (k.note) h += '<div class="drawer-section"><div class="ds-title">备注 / 跟踪说明</div><div class="note-box">' + esc(k.note) + '</div></div>';
     h += '<div class="drawer-section"><div class="ds-title">项目信息</div><div class="drawer-edit-hint">日期字段可直接编辑，保存后同步至项目池与重点项目</div><dl class="kv">';
     h += '<dt>负责人</dt><dd>' + personTag(k.owner) + '</dd>';
-    h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.firstStart || k.started || '') + '" data-keyedit="start" data-id="' + k.id + '"></dd>';
+    h += '<dt>启动时间</dt><dd><input class="date-in" type="date" value="' + esc(k.started || '') + '" data-keyedit="start" data-id="' + k.id + '"></dd>';
     if (!isAccessoryProject(k)) {
       h += '<dt>立项时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.kickActual || k.founded || '') + '" data-keyedit="kick" data-id="' + k.id + '"></dd>';
       h += '<dt>小试完成时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.smallActual || k.smallReview || '') + '" data-keyedit="small" data-id="' + k.id + '"></dd>';
@@ -4850,14 +4868,6 @@ function poolAddRowHtml() {
     if (kind === 'start') {
       k.started = val || null;
       if (p) { p.started = val || null; APP.poolPatches[p.id] = cloneObj(p); }
-      if (w) {
-        var first = flattenWbs(w).map(taskEff).filter(function (t) { return t.start; }).sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); })[0];
-        if (first && val) {
-          var delta = diffDays(first.start, val);
-          var newEnd = first.end ? iso(new Date(parse(first.end).getTime() + delta * 86400000)) : first.end;
-          setOV('wbs', first.taskKey, { start: val, end: newEnd });
-        }
-      }
     } else if (kind === 'kick') {
       k.founded = val || null;
       if (p) { p.founded = val || null; APP.poolPatches[p.id] = cloneObj(p); }
