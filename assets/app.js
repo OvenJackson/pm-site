@@ -4304,7 +4304,37 @@ function outOrderedBalls(arr, prog) {
         prevEnd = q.end;
       }
     }
+    function normalizeWbsDates() {
+      if (es.anchorDate) {
+        var ad = parse(es.anchorDate);
+        if (ad && !isWorkdayDate(ad)) es.anchorDate = iso(prevWd(ad));
+      }
+      if (!es.phases) return;
+      (es.delayRecords || []).forEach(function (rec) {
+        if (!rec.plan) return;
+        var d = parse(rec.plan);
+        if (d && !isWorkdayDate(d)) rec.plan = iso(prevWd(d));
+      });
+      es.phases.forEach(function (ph) {
+        if (ph.start) { var ps = parse(ph.start); if (ps && !isWorkdayDate(ps)) ph.start = iso(nextWd(ps)); }
+        if (ph.end) { var pe = parse(ph.end); if (pe && !isWorkdayDate(pe)) ph.end = iso(prevWd(pe)); }
+        ph.tasks.forEach(function (t) {
+          if (t.start) { var ts = parse(t.start); if (ts && !isWorkdayDate(ts)) t.start = iso(nextWd(ts)); }
+          if (t.end) { var te = parse(t.end); if (te && !isWorkdayDate(te)) t.end = iso(prevWd(te)); }
+          if (t.start && t.end) {
+            if (parse(t.start) > parse(t.end)) t.end = t.start;
+            t.days = Math.max(1, workdaysBetween(parse(t.start), parse(t.end)));
+            t.month = parse(t.start).getFullYear() + '年' + (parse(t.start).getMonth() + 1) + '月';
+          }
+        });
+        var starts = ph.tasks.map(function (t) { return t.start; }).filter(Boolean).sort();
+        var ends = ph.tasks.map(function (t) { return t.end; }).filter(Boolean).sort();
+        if (starts.length && (!ph.start || starts[0] < ph.start)) ph.start = starts[0];
+        if (ends.length && (!ph.end || ends[ends.length - 1] > ph.end)) ph.end = ends[ends.length - 1];
+      });
+    }
     function render() {
+      normalizeWbsDates();
       var html = '<div class="wbs-editor-top">';
       html += '<label>WBS 项目周期<select data-wbsf="months">' + monthOptsHtml() + '</select></label>';
       html += '<label>WBS 锚点任务<select data-wbsf="anchor">' + anchorOptsHtml() + '</select></label>';
@@ -4392,6 +4422,8 @@ function outOrderedBalls(arr, prog) {
         var dseq = +el.getAttribute('data-dseq');
         var rec = es.delayRecords.filter(function (r) { return +r.seq === dseq; })[0];
         if (rec) {
+          var rp = el.value ? parse(el.value) : null;
+          if (rp && !isWorkdayDate(rp)) { rp = prevWd(rp); el.value = iso(rp); toast('延期计划完成时间已自动调整到工作日'); }
           rec.plan = el.value || '';
           if (es.phases) es.phases.forEach(function (p) { p.tasks.forEach(function (t) { delete t._delayEdits; delete t._delayStart; delete t._delayEnd; }); });
           render();
@@ -4413,12 +4445,13 @@ function outOrderedBalls(arr, prog) {
         var ds = kind === 'task-delay-start' ? el.value : dv.start;
         var de = kind === 'task-delay-end' ? el.value : dv.end;
         if (!ds || !de) { render(); return; }
-        var dsp = parse(ds), dep = parse(de);
-        if (!isWorkdayDate(dsp)) { dsp = nextWd(dsp); ds = iso(dsp); }
-        if (!isWorkdayDate(dep)) { dep = prevWd(dep); de = iso(dep); }
+        var dsp = parse(ds), dep = parse(de), taskDelayAdjusted = false;
+        if (!isWorkdayDate(dsp)) { dsp = nextWd(dsp); ds = iso(dsp); taskDelayAdjusted = true; }
+        if (!isWorkdayDate(dep)) { dep = prevWd(dep); de = iso(dep); taskDelayAdjusted = true; }
         if (dsp > dep) { toast('延期计划开始时间不能晚于结束时间'); render(); return; }
         dt._delayEdits = dt._delayEdits || {};
         dt._delayEdits[dseq2] = { start: ds, end: de };
+        if (taskDelayAdjusted) toast('延期计划时间已自动调整到工作日');
         render(); return;
       }
       if (kind === 'phase-delay-start' || kind === 'phase-delay-end') {
@@ -4436,14 +4469,15 @@ function outOrderedBalls(arr, prog) {
         var ps = kind === 'phase-delay-start' ? el.value : pStart;
         var pe = kind === 'phase-delay-end' ? el.value : pEnd;
         if (!ps || !pe) { render(); return; }
-        var psp = parse(ps), pep = parse(pe);
-        if (!isWorkdayDate(psp)) { psp = nextWd(psp); ps = iso(psp); }
-        if (!isWorkdayDate(pep)) { pep = prevWd(pep); pe = iso(pep); }
+        var psp = parse(ps), pep = parse(pe), phaseDelayAdjusted = false;
+        if (!isWorkdayDate(psp)) { psp = nextWd(psp); ps = iso(psp); phaseDelayAdjusted = true; }
+        if (!isWorkdayDate(pep)) { pep = prevWd(pep); pe = iso(pep); phaseDelayAdjusted = true; }
         if (psp > pep) { toast('阶段延期计划开始时间不能晚于结束时间'); render(); return; }
         var ptasks = pEntries.map(function (x) { return x.t; });
         var pdurs = pEntries.map(function (x) { return Math.max(1, x.v.days || 1); });
         var pcap = Math.max(ptasks.length, workdaysBetween(psp, pep));
         scheduleDelayForward(ptasks, wbsFitDurs(pdurs, pcap, wbsProtectedMap(pdurs)), ps, pseq);
+        if (phaseDelayAdjusted) toast('阶段延期计划时间已自动调整到工作日');
         render(); return;
       }
       if (kind === 'phase-notdo') {
@@ -4468,9 +4502,9 @@ function outOrderedBalls(arr, prog) {
         var sv = kind === 'phase-start' ? el.value : ph.start;
         var evv = kind === 'phase-end' ? el.value : ph.end;
         if (!sv || !evv) { render(); return; }
-        var ps = parse(sv), pe = parse(evv);
-        if (!isWorkdayDate(ps)) { ps = nextWd(ps); sv = iso(ps); }
-        if (!isWorkdayDate(pe)) { pe = prevWd(pe); evv = iso(pe); }
+        var ps = parse(sv), pe = parse(evv), phaseAdjusted = false;
+        if (!isWorkdayDate(ps)) { ps = nextWd(ps); sv = iso(ps); phaseAdjusted = true; }
+        if (!isWorkdayDate(pe)) { pe = prevWd(pe); evv = iso(pe); phaseAdjusted = true; }
         if (ps > pe) { toast('阶段开始时间不能晚于结束时间'); render(); return; }
         var activeN = ph.tasks.filter(function (t) { return !t.notDo; }).length;
         if (activeN && workdaysBetween(ps, pe) < activeN) { toast('阶段计划时间过短，无法容纳该阶段的任务'); render(); return; }
@@ -4478,6 +4512,7 @@ function outOrderedBalls(arr, prog) {
         wbsReflowPhase(ph);
         cascadePhases(pi);
         syncAnchorFromPhases();
+        if (phaseAdjusted) toast('计划时间已自动调整到工作日');
         render(); return;
       }
       if (kind === 'task-start' || kind === 'task-end') {
@@ -4487,9 +4522,9 @@ function outOrderedBalls(arr, prog) {
         var ns = kind === 'task-start' ? el.value : t.start;
         var ne = kind === 'task-end' ? el.value : t.end;
         if (!ns || !ne) { render(); return; }
-        var nsp = parse(ns), nep = parse(ne);
-        if (!isWorkdayDate(nsp)) { nsp = nextWd(nsp); ns = iso(nsp); }
-        if (!isWorkdayDate(nep)) { nep = prevWd(nep); ne = iso(nep); }
+        var nsp = parse(ns), nep = parse(ne), taskAdjusted = false;
+        if (!isWorkdayDate(nsp)) { nsp = nextWd(nsp); ns = iso(nsp); taskAdjusted = true; }
+        if (!isWorkdayDate(nep)) { nep = prevWd(nep); ne = iso(nep); taskAdjusted = true; }
         if (nsp > nep) { toast('任务开始时间不能晚于结束时间'); render(); return; }
         if (nsp < parse(ph.start) || nep > parse(ph.end)) { toast('任务计划时间需在阶段计划时间范围内'); render(); return; }
         var active = ph.tasks.filter(function (x) { return !x.notDo; });
@@ -4500,6 +4535,7 @@ function outOrderedBalls(arr, prog) {
         t.start = ns; t.end = ne; t.days = Math.max(1, workdaysBetween(nsp, nep));
         wbsReflowAround(ph, ti);
         syncAnchorFromPhases();
+        if (taskAdjusted) toast('计划时间已自动调整到工作日');
         render(); return;
       }
     });
