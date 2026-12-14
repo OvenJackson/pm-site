@@ -4257,15 +4257,26 @@ function outOrderedBalls(arr, prog) {
       nw.phases.forEach(function (ph) { ph.tasks.forEach(function (t) { if (String(t.seq) === String(es.anchor)) at = t; }); });
       if (es.anchor === '5.4' && at && at.end) es.anchorDate = at.end;
       es.phases = nw.phases;
+      syncAnchorFromPhases();
+    }
+    function wbsLastActiveEnd() {
+      if (!es.phases) return null;
+      var last = null;
+      es.phases.forEach(function (ph) {
+        if (ph.notDo) return;
+        ph.tasks.forEach(function (t) { if (!t.notDo && t.end) last = t.end; });
+      });
+      return last;
     }
     function syncAnchorFromPhases() {
-      if (!es.phases || !es.anchor) return;
-      var at = null;
-      es.phases.forEach(function (ph) { ph.tasks.forEach(function (t) { if (String(t.seq) === String(es.anchor)) at = t; }); });
-      if (at && at.end) {
-        es.anchorDate = at.end;
-        if (es.anchor === '5.4') es.plan = at.end;
+      if (!es.phases) return;
+      if (es.anchor) {
+        var at = null;
+        es.phases.forEach(function (ph) { ph.tasks.forEach(function (t) { if (String(t.seq) === String(es.anchor)) at = t; }); });
+        if (at && at.end) es.anchorDate = at.end;
       }
+      var lastEnd = wbsLastActiveEnd();
+      if (lastEnd) es.plan = lastEnd;
     }
     function scheduleDelayForward(tasks, durs, startIso, seq) {
       var cur = parse(startIso);
@@ -4630,7 +4641,7 @@ function outOrderedBalls(arr, prog) {
         delayRecords: cloneObj(delayRecordsOf(src || { name: name })),
         onSave: function (res) {
           hiddenMonths.value = res.months; hiddenAnchor.value = res.anchor; hiddenAnchorDate.value = res.anchorDate;
-          if (res.plan && (res.anchor === '5.4' || !form.elements['plan'].value)) form.elements['plan'].value = res.plan;
+          if (res.plan) form.elements['plan'].value = res.plan;
           WBS_FORM_DRAFT = { name: name, phases: res.phases, delayRecords: cloneObj(res.delayRecords || []) };
           setSwitch('genWbs', true);
           toast('WBS 进度已暂存，请返回并点击保存');
