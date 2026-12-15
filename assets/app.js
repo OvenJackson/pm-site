@@ -3736,6 +3736,38 @@ function outOrderedBalls(arr, prog) {
   }
 
   /* ---------------- 页面：WBS ---------------- */
+  function openWbsEditorFromBoard(wbsName) {
+    var w = findWbsExactOrAlias(wbsName) || findWbs(wbsName);
+    if (!w) return;
+    var meta = wbsProjectMeta(w.name);
+    var plan = meta && meta.plan ? meta.plan : (wbsPlanDate(w) || '');
+    var months = wbsTemplateMonths(w) || '6';
+    var delayRecs = meta ? delayRecordsOf(meta) : ((APP.delayRecords || {})[w.name] || []);
+    openWbsEditor({
+      name: w.name,
+      type: meta ? meta.type : '',
+      plan: plan,
+      months: months,
+      anchor: '5.4',
+      anchorDate: plan,
+      phases: cloneObj(w.phases),
+      delayRecords: cloneObj(delayRecs || []),
+      onSave: function (res) {
+        applyWbsPhases(w.name, res.phases, res.months);
+        var projName = meta ? meta.name : w.name;
+        if (res.plan) {
+          APP.mapPlan[projName] = res.plan;
+          D.pool.forEach(function (p) { if (p.name === projName) { p.plan = res.plan; APP.poolPatches[p.id] = cloneObj(p); } });
+          D.keyProjects.forEach(function (k) { if (k.name === projName) { k.plan = res.plan; APP.keyPatches[k.id] = cloneObj(k); } });
+        }
+        if (res.delayRecords) setProjectDelayRecords(projName, res.delayRecords);
+        appSave();
+        state.wbs.proj = w.name;
+        render();
+        toast('WBS 进度已更新');
+      }
+    });
+  }
   function viewWbs() {
     var st = state.wbs;
     var proj = D.wbs.filter(function (w) { return w.name === st.proj; })[0] || D.wbs[0];
@@ -3782,7 +3814,7 @@ function outOrderedBalls(arr, prog) {
         var wpri = (wm && wm.priority) || w.priority;
         h += '<div class="wp-top"><div class="wp-name-row">' + wbsMonthBlock(wbsPlanDate(w)) + '<b class="wp-title">' + (isKeyWbsName(w.name) ? '⭐' : '') + esc(w.name) + '</b></div>' + (wpri ? tag(wpri, wpri === 'P0' ? 'rust' : 'amber') : '') + '<span class="wbs-del" data-wbsdel="' + esc(w.name) + '" title="删除 WBS">×</span></div>';
         h += '<div class="wp-tags">' + (wm ? typeTag(wm.type) + personTag(wm.owner) : '') + '</div>';
-        h += '<div class="wp-sub"><div class="bar thin"><i class="' + (s.late ? 'delay' : wr ? 'risk' : '') + '" style="width:' + s.pct + '%"></i></div><em>' + s.pct + '%</em></div>';
+        h += '<div class="wp-sub"><div class="bar thin"><i class="' + (s.late ? 'delay' : wr ? 'risk' : '') + '" style="width:' + s.pct + '%"></i></div><em>' + s.pct + '%</em><span style="margin-left:6px;font-size:10.5px;color:var(--brand);cursor:pointer;flex:none" data-wbsedit="' + esc(w.name) + '" title="编辑 WBS 进度">✎ 编辑</span></div>';
         h += '</button>';
       });
     }
@@ -3864,7 +3896,7 @@ function outOrderedBalls(arr, prog) {
     var h = '<div class="panel-body">';
     h += '<div class="table-scroll"><table class="tbl task-tbl"><thead><tr><th style="width:96px">产品/项目</th><th style="width:52px">序号</th><th>任务</th><th style="width:120px">责任部门</th><th style="width:54px">工时</th><th style="width:168px">计划时间</th><th style="width:112px">实际完成</th><th style="width:104px">状态</th><th style="width:82px">完成情况</th></tr></thead><tbody>';
     rows.forEach(function (r) {
-      var t = r.t, isDone = t.done === '已完成';
+      var t = r.t, isDone = t.done === '已完成', stt = taskStatus(t);
       var dm = dmCache[r.w.name] || (dmCache[r.w.name] = delayedTaskMap(r.w.name));
       var dviews = dm[t.taskKey] || [];
       h += '<tr class="' + (t.notDo ? 'notdo' : t.late ? 'overdue' : taskRisk(t) ? 'risk' : '') + '" data-act="goto-wbs" data-id="' + esc(r.w.name) + '">';
@@ -3875,7 +3907,7 @@ function outOrderedBalls(arr, prog) {
       h += '<td class="num">' + (t.days == null ? '—' : t.days) + dviews.map(function (v) { return '<small class="delay-sub">' + esc(v.seq) + '次延期：' + v.days + ' 天</small>'; }).join('') + '</td>';
       h += '<td class="num" style="font-size:10.5px">' + fmt(t.start) + '<span class="faint"> → </span>' + fmt(t.end) + dviews.map(function (v) { return '<small class="delay-sub">' + esc(v.seq) + '次延期：' + fmt(v.start) + ' → ' + fmt(v.end) + '</small>'; }).join('') + '</td>';
       h += '<td><input class="date-in" type="date" value="' + esc(t.actual || '') + '" data-wbsactual="' + esc(t.taskKey) + '" title="点击选择实际完成日期"></td>';
-      h += '<td class="nowrap">' + statusSelectHtml(t) + '</td>';
+      h += '<td class="nowrap">' + tag(stt.text, stt.cls) + '</td>';
       h += '<td><button class="done-toggle ' + (isDone ? 'on' : '') + '" data-wbsdone="' + esc(t.taskKey) + '"' + (t.notDo ? ' disabled' : '') + '><span class="box"></span>' + (isDone ? '已完成' : '未完成') + '</button></td>';
       h += '</tr>';
     });
@@ -3902,10 +3934,14 @@ function outOrderedBalls(arr, prog) {
       var done = activeTasks.filter(function (t) { return t.done === '已完成'; }).length;
       var late = activeTasks.filter(function (t) { return t.late; }).length;
       var risky = activeTasks.filter(taskRisk).length;
+      var allPhaseTasks = ph.tasks.map(taskEff);
+      var pStarts = allPhaseTasks.map(function (t) { return t.start; }).filter(Boolean).sort();
+      var pEnds = allPhaseTasks.map(function (t) { return t.end; }).filter(Boolean).sort();
+      var pRange = (pStarts.length && pEnds.length) ? fmt(pStarts[0]) + ' → ' + fmt(pEnds[pEnds.length - 1]) : '';
       var closed = st.closed[ph.name] ? ' closed' : '';
       h += '<div class="phase' + closed + '" data-phase="' + esc(ph.name) + '">';
       h += '<div class="phase-head" data-act="toggle-phase" data-phase="' + esc(ph.name) + '">';
-      h += '<span class="ph-no">' + (pi + 1) + '</span><b>' + esc(ph.name) + '</b>';
+      h += '<span class="ph-no">' + (pi + 1) + '</span><b>' + esc(ph.name) + '</b>' + (pRange ? '<span style="font-size:10.5px;color:var(--text-3);margin-left:8px">' + pRange + '</span>' : '');
       if (late) h += tag(late + ' 延期', 'rust');
       if (risky) h += tag(risky + ' 延期风险', 'amber');
       h += '<div class="bar thin"><i class="' + (late ? 'delay' : risky ? 'risk' : '') + '" style="width:' + pct(done, activeTasks.length) + '%"></i></div>';
@@ -3922,7 +3958,7 @@ function outOrderedBalls(arr, prog) {
         h += '<td class="num">' + (t.days == null ? '—' : t.days) + dviews.map(function (v) { return '<small class="delay-sub">' + esc(v.seq) + '次延期：' + v.days + ' 天</small>'; }).join('') + '</td>';
         h += '<td class="num" style="font-size:10.5px">' + fmt(t.start) + '<span class="faint"> → </span>' + fmt(t.end) + dviews.map(function (v) { return '<small class="delay-sub">' + esc(v.seq) + '次延期：' + fmt(v.start) + ' → ' + fmt(v.end) + '</small>'; }).join('') + '</td>';
         h += '<td><input class="date-in" type="date" value="' + esc(t.actual || '') + '" data-wbsactual="' + esc(t.taskKey) + '" title="点击选择实际完成日期"></td>';
-        h += '<td class="nowrap">' + statusSelectHtml(t) + '</td>';
+        h += '<td class="nowrap">' + tag(stt.text, stt.cls) + '</td>';
         h += '<td><button class="done-toggle ' + (isDone ? 'on' : '') + '" data-wbsdone="' + esc(t.taskKey) + '"' + (t.notDo ? ' disabled' : '') + '><span class="box"></span>' + (isDone ? '已完成' : '未完成') + '</button></td>';
         h += '</tr>';
       });
@@ -3958,7 +3994,11 @@ function outOrderedBalls(arr, prog) {
     sortedPhases(proj).forEach(function (ph, pi) {
       var rows = filterWbsTasks(ph.tasks.map(taskEff), only || 'all');
       if (!rows.length) return;
-      h += '<div class="gantt-phase"><span class="num">' + (pi + 1) + '</span>' + esc(ph.name) + '</div>';
+      var gAll = ph.tasks.map(taskEff);
+      var gs = gAll.map(function (t) { return t.start; }).filter(Boolean).sort();
+      var ge = gAll.map(function (t) { return t.end; }).filter(Boolean).sort();
+      var gRange = (gs.length && ge.length) ? fmt(gs[0]) + ' → ' + fmt(ge[ge.length - 1]) : '';
+      h += '<div class="gantt-phase"><span class="num">' + (pi + 1) + '</span>' + esc(ph.name) + (gRange ? '<span style="font-size:10px;color:var(--text-3);margin-left:8px;font-weight:400">' + gRange + '</span>' : '') + '</div>';
       rows.forEach(function (t) {
         h += '<div class="gantt-row" style="--n:' + months.length + '">';
         h += '<div class="g-label"><span class="seq">' + esc(t.seq) + '</span><b title="' + esc(t.name) + '">' + esc(t.name) + '</b></div>';
@@ -4346,6 +4386,11 @@ function outOrderedBalls(arr, prog) {
     }
     function render() {
       normalizeWbsDates();
+      var modalEl = body.closest('.modal');
+      var prevModalTop = modalEl ? modalEl.scrollTop : 0;
+      var prevWrap = body.querySelector('.wbs-editor-wrap');
+      var prevWrapTop = prevWrap ? prevWrap.scrollTop : 0;
+      var prevWrapLeft = prevWrap ? prevWrap.scrollLeft : 0;
       var html = '<div class="wbs-editor-top">';
       html += '<label>WBS 项目周期<select data-wbsf="months">' + monthOptsHtml() + '</select></label>';
       html += '<label>WBS 锚点任务<select data-wbsf="anchor">' + anchorOptsHtml() + '</select></label>';
@@ -4421,6 +4466,9 @@ function outOrderedBalls(arr, prog) {
       }
       html += '<div class="wbs-editor-savebar"><span style="margin-right:auto;font-size:11px;color:var(--text-3)">保存后返回项目编辑弹窗，再点击“保存”写入 WBS 进度板块。</span><button type="button" class="btn primary" data-wbs-editor-save>保存进度</button></div>';
       body.innerHTML = html;
+      if (modalEl) modalEl.scrollTop = prevModalTop;
+      var newWrap = body.querySelector('.wbs-editor-wrap');
+      if (newWrap) { newWrap.scrollTop = prevWrapTop; newWrap.scrollLeft = prevWrapLeft; }
     }
     body.addEventListener('change', function (ev) {
       var el = ev.target.closest('[data-wbsf]');
@@ -6299,6 +6347,12 @@ function poolAddRowHtml() {
       var cd = $('#color-dept'); if (cd) cd.addEventListener('change', function () { state.color.dept = this.value; render(); });
     }
     if (id === 'wbs') {
+      $$('[data-wbsedit]').forEach(function (b) {
+        b.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          openWbsEditorFromBoard(this.getAttribute('data-wbsedit'));
+        });
+      });
       $$('[data-wbsproj]').forEach(function (b) {
         b.addEventListener('click', function () {
           state.wbs.proj = this.getAttribute('data-wbsproj');
