@@ -3953,7 +3953,7 @@ function outOrderedBalls(arr, prog) {
           return '<span style="color:#C62828">' + esc(d.seq) + '次延期：' + fmt(pStarts[0]) + ' → ' + fmt(d.end) + '</span>';
         }).join('');
       }
-      var planBlock = pRange ? '<span style="display:inline-flex;flex-direction:column;gap:2px;margin-left:8px;font-size:10.5px;color:#000;font-weight:400"><span>' + pRange + '</span>' + delayLines + '</span>' : '';
+      var planBlock = pRange ? '<span style="display:inline-flex;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;margin-left:8px;font-size:10.5px;color:#000;font-weight:400"><span>' + pRange + '</span>' + delayLines + '</span>' : '';
       var closed = st.closed[ph.name] ? ' closed' : '';
       h += '<div class="phase' + closed + '" data-phase="' + esc(ph.name) + '">';
       h += '<div class="phase-head" data-act="toggle-phase" data-phase="' + esc(ph.name) + '">';
@@ -4030,7 +4030,7 @@ function outOrderedBalls(arr, prog) {
           return '<span style="color:#C62828">' + esc(d.seq) + '次延期：' + fmt(gs[0]) + ' → ' + fmt(d.end) + '</span>';
         }).join('');
       }
-      var gPlanBlock = gRange ? '<span style="display:inline-flex;flex-direction:column;gap:2px;margin-left:8px;font-size:10px;color:#000;font-weight:400"><span>' + gRange + '</span>' + gDelayLines + '</span>' : '';
+      var gPlanBlock = gRange ? '<span style="display:inline-flex;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;margin-left:8px;font-size:10px;color:#000;font-weight:400"><span>' + gRange + '</span>' + gDelayLines + '</span>' : '';
       h += '<div class="gantt-phase"><span class="num">' + (pi + 1) + '</span>' + esc(ph.name) + gPlanBlock + '</div>';
       rows.forEach(function (t) {
         h += '<div class="gantt-row" style="--n:' + months.length + '">';
