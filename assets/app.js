@@ -3938,10 +3938,26 @@ function outOrderedBalls(arr, prog) {
       var pStarts = allPhaseTasks.map(function (t) { return t.start; }).filter(Boolean).sort();
       var pEnds = allPhaseTasks.map(function (t) { return t.end; }).filter(Boolean).sort();
       var pRange = (pStarts.length && pEnds.length) ? fmt(pStarts[0]) + ' → ' + fmt(pEnds[pEnds.length - 1]) : '';
+      var phaseDelayMap = {};
+      allPhaseTasks.forEach(function (t) {
+        (delayMap[t.taskKey] || []).forEach(function (v) {
+          var key = String(v.seq);
+          if (!phaseDelayMap[key]) phaseDelayMap[key] = { seq: v.seq, end: v.end };
+          else if (v.end > phaseDelayMap[key].end) phaseDelayMap[key].end = v.end;
+        });
+      });
+      var delayLines = '';
+      if (pStarts.length) {
+        delayLines = Object.keys(phaseDelayMap).sort(function (a, b) { return (+a || 0) - (+b || 0); }).map(function (k) {
+          var d = phaseDelayMap[k];
+          return '<span style="color:#C62828">' + esc(d.seq) + '次延期：' + fmt(pStarts[0]) + ' → ' + fmt(d.end) + '</span>';
+        }).join('');
+      }
+      var planBlock = pRange ? '<span style="display:inline-flex;flex-direction:column;gap:2px;margin-left:8px;font-size:10.5px;color:#000;font-weight:400"><span>' + pRange + '</span>' + delayLines + '</span>' : '';
       var closed = st.closed[ph.name] ? ' closed' : '';
       h += '<div class="phase' + closed + '" data-phase="' + esc(ph.name) + '">';
       h += '<div class="phase-head" data-act="toggle-phase" data-phase="' + esc(ph.name) + '">';
-      h += '<span class="ph-no">' + (pi + 1) + '</span><b>' + esc(ph.name) + '</b>' + (pRange ? '<span style="font-size:10.5px;color:var(--text-3);margin-left:8px">' + pRange + '</span>' : '');
+      h += '<span class="ph-no">' + (pi + 1) + '</span><b>' + esc(ph.name) + '</b>' + planBlock;
       if (late) h += tag(late + ' 延期', 'rust');
       if (risky) h += tag(risky + ' 延期风险', 'amber');
       h += '<div class="bar thin"><i class="' + (late ? 'delay' : risky ? 'risk' : '') + '" style="width:' + pct(done, activeTasks.length) + '%"></i></div>';
@@ -3971,6 +3987,7 @@ function outOrderedBalls(arr, prog) {
     var tasks = filterWbsTasks(flattenWbs(proj).map(taskEff), only || 'all')
       .filter(function (t) { return t.start && t.end; });
     if (!tasks.length) return '<div class="empty">当前筛选条件下没有计划时间，无法生成时间轴</div>';
+    var delayMap = delayedTaskMap(proj.name);
     var minD = tasks.reduce(function (a, t) { return t.start < a ? t.start : a; }, tasks[0].start);
     var maxD = tasks.reduce(function (a, t) { return t.end > a ? t.end : a; }, tasks[0].end);
     var min = parse(minD); min = new Date(min.getFullYear(), min.getMonth(), 1);
@@ -3998,7 +4015,23 @@ function outOrderedBalls(arr, prog) {
       var gs = gAll.map(function (t) { return t.start; }).filter(Boolean).sort();
       var ge = gAll.map(function (t) { return t.end; }).filter(Boolean).sort();
       var gRange = (gs.length && ge.length) ? fmt(gs[0]) + ' → ' + fmt(ge[ge.length - 1]) : '';
-      h += '<div class="gantt-phase"><span class="num">' + (pi + 1) + '</span>' + esc(ph.name) + (gRange ? '<span style="font-size:10px;color:var(--text-3);margin-left:8px;font-weight:400">' + gRange + '</span>' : '') + '</div>';
+      var gDelayMap = {};
+      gAll.forEach(function (t) {
+        (delayMap[t.taskKey] || []).forEach(function (v) {
+          var key = String(v.seq);
+          if (!gDelayMap[key]) gDelayMap[key] = { seq: v.seq, end: v.end };
+          else if (v.end > gDelayMap[key].end) gDelayMap[key].end = v.end;
+        });
+      });
+      var gDelayLines = '';
+      if (gs.length) {
+        gDelayLines = Object.keys(gDelayMap).sort(function (a, b) { return (+a || 0) - (+b || 0); }).map(function (k) {
+          var d = gDelayMap[k];
+          return '<span style="color:#C62828">' + esc(d.seq) + '次延期：' + fmt(gs[0]) + ' → ' + fmt(d.end) + '</span>';
+        }).join('');
+      }
+      var gPlanBlock = gRange ? '<span style="display:inline-flex;flex-direction:column;gap:2px;margin-left:8px;font-size:10px;color:#000;font-weight:400"><span>' + gRange + '</span>' + gDelayLines + '</span>' : '';
+      h += '<div class="gantt-phase"><span class="num">' + (pi + 1) + '</span>' + esc(ph.name) + gPlanBlock + '</div>';
       rows.forEach(function (t) {
         h += '<div class="gantt-row" style="--n:' + months.length + '">';
         h += '<div class="g-label"><span class="seq">' + esc(t.seq) + '</span><b title="' + esc(t.name) + '">' + esc(t.name) + '</b></div>';
