@@ -1602,6 +1602,13 @@
     if (mapped) return mapped;
     return p.delayRecords || [];
   }
+  function lastDelayPlanOf(p) {
+    var recs = delayRecordsOf(p), last = null;
+    recs.forEach(function (r) {
+      if (r && r.plan && (!last || (+r.seq || 0) > (+last.seq || 0))) last = r;
+    });
+    return last ? last.plan : null;
+  }
   function delayPlanLines(p) {
     return delayRecordsOf(p).map(function (r) {
       return '<span class="delay-plan-line">' + esc(r.seq) + '次延期：' + fmt(r.plan) + '</span>';
@@ -2212,7 +2219,9 @@ function renderMonthlyWbsProgressPanel() {
       return info && info.kind === 'window';
     }).length;
     var keyMonth = D.keyProjects.filter(function (k) {
-      return k.done !== '已完成' && k.status !== '取消' && k.plan && k.plan.slice(0, 7) === curM;
+      if (k.done === '已完成' || k.status === '取消') return false;
+      var eff = lastDelayPlanOf(k) || k.plan;
+      return !!(eff && eff.slice(0, 7) === curM);
     }).length;
     var pcycle = productCycleStats(allCycleProjects());
 
@@ -3131,13 +3140,13 @@ function renderMonthlyWbsProgressPanel() {
   function viewKey() {
     var st = state.key;
     var types = uniq(D.keyProjects.map(function (k) { return k.type; }));
-    var keyMonths = uniq(D.keyProjects.map(function (k) { return monthKeyOf(k.plan); }).filter(Boolean).concat([currentMonthKey()])).sort();
+    var keyMonths = uniq(D.keyProjects.map(function (k) { return monthKeyOf(lastDelayPlanOf(k) || k.plan); }).filter(Boolean).concat([currentMonthKey()])).sort();
     var list = D.keyProjects.filter(function (k) {
       if (!msHas(k.type, st.type)) return false;
       if (!msHas(k.priority || '', st.pri)) return false;
       if (st.q && (k.name + ' ' + k.owner + ' ' + k.type + ' ' + (k.note || '')).toLowerCase().indexOf(st.q.toLowerCase()) < 0) return false;
       if (!msDoneMatch(k.done, st.done)) return false;
-      if (!msHas(monthKeyOf(k.plan) || '', st.month)) return false;
+      if (!msHas(monthKeyOf(lastDelayPlanOf(k) || k.plan) || '', st.month)) return false;
       if (!msHas(displayStatus(k).key, st.only)) return false;
       return true;
     });
