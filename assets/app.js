@@ -4245,10 +4245,11 @@ function outOrderedBalls(arr, prog) {
     var es = {
       name: ctx.name || '', type: ctx.type || '', plan: ctx.plan || '',
       months: ctx.months || '', anchor: ctx.anchor || '', anchorDate: ctx.anchorDate || '',
-      phases: null, delayRecords: cloneObj(ctx.delayRecords || []), ctx: ctx
+      phases: null, delayRecords: cloneObj(ctx.delayRecords || []), ctx: ctx, custom: false
     };
     if (ctx.phases && ctx.phases.length) {
       es.phases = cloneObj(ctx.phases);
+      es.custom = es.phases.some(function (ph) { return !!ph._customTasks; });
       es.phases.forEach(function (ph) {
         (ph.tasks || []).forEach(function (t) {
           var eff = taskEff(t);
@@ -4276,6 +4277,16 @@ function outOrderedBalls(arr, prog) {
       '.wbs-editor-top label{display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:var(--text-2);font-weight:600}' +
       '.wbs-editor-top select,.wbs-editor-top input{height:32px;border:1px solid var(--border-strong);border-radius:4px;background:var(--surface);color:var(--text);padding:4px 8px;font-size:12px;width:100%;box-sizing:border-box}' +
       '.wbs-editor-hint{font-size:11.5px;color:var(--text-3);margin:0 0 10px;line-height:1.5}' +
+      '.wbs-editor-hintbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px}' +
+      '.wbs-editor-hintbar .wbs-editor-hint{margin:0;flex:1}' +
+      '.wbs-editor-hintbar .btn{flex:none;white-space:nowrap}' +
+      '.wbs-custom-toolbar{display:flex;align-items:center;gap:10px;margin:0 0 8px}' +
+      '.wbs-custom-toolbar .btn{flex:none;white-space:nowrap}' +
+      '.wbs-custom-toolbar span{font-size:10.5px;color:var(--text-3)}' +
+      '.wbs-custom-line{display:flex;align-items:center;gap:6px}' +
+      '.wbs-mini-btn{width:24px;height:24px;border:1px solid var(--border-strong);border-radius:4px;background:var(--surface);color:var(--text-2);font-size:14px;line-height:1;cursor:pointer;padding:0;flex:none}' +
+      '.wbs-mini-btn:hover{border-color:var(--brand);color:var(--brand)}' +
+      '.wbs-prev-cell{color:var(--text-3)}' +
       '.wbs-editor-wrap{border:1px solid var(--border);border-radius:8px;overflow:auto;max-height:54vh;background:var(--surface)}' +
       '.wbs-editor-table{width:100%;border-collapse:collapse;font-size:11.5px}' +
       '.wbs-editor-table th{position:sticky;top:0;z-index:2;background:var(--surface-3);color:var(--text-2);font-size:11px;font-weight:600;text-align:left;padding:9px 10px;border-bottom:1px solid var(--border)}' +
@@ -4285,6 +4296,10 @@ function outOrderedBalls(arr, prog) {
       '.wbs-editor-table tr.wbs-task-row:hover{background:rgba(0,0,0,.025)}' +
       '.wbs-editor-table input[type=date]{height:28px;width:132px;font-size:11px;border:1px solid var(--border);border-radius:4px;padding:2px 4px;background:var(--surface);color:var(--text);box-sizing:border-box}' +
       '.wbs-editor-table select{height:28px;font-size:11px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text)}' +
+      '.wbs-editor-table input[type=text],.wbs-editor-table input[type=number]{height:28px;font-size:11px;border:1px solid var(--border);border-radius:4px;padding:2px 5px;background:var(--surface);color:var(--text);box-sizing:border-box}' +
+      '.wbs-prev-input{width:72px}' +
+      '.wbs-name-input{flex:1;min-width:130px;width:auto}' +
+      '.wbs-days-input{width:54px}' +
       '.wbs-editor-table .wbs-task-name{display:flex;flex-direction:column;gap:2px;line-height:1.35;white-space:normal}' +
       '.wbs-editor-table .wbs-seq{font-size:10px;color:var(--text-3)}' +
       '.wbs-editor-table .wbs-phase-name{display:flex;align-items:center;gap:8px}' +
@@ -4310,6 +4325,73 @@ function outOrderedBalls(arr, prog) {
     document.body.style.overflow = 'hidden';
     var body = $('#wbsEditorBody');
     var lastDelayViews = {};
+    function wbsAllTaskEntries() {
+      var list = [];
+      (es.phases || []).forEach(function (ph, pi) {
+        (ph.tasks || []).forEach(function (t, ti) { list.push({ ph: ph, pi: pi, t: t, ti: ti, oldSeq: t.seq == null ? '' : String(t.seq) }); });
+      });
+      return list;
+    }
+    function customRenumber() {
+      if (!es.phases) return;
+      var all = wbsAllTaskEntries();
+      es.phases.forEach(function (ph, pi) {
+        ph._customTasks = true;
+        (ph.tasks || []).forEach(function (t, ti) {
+          t.seq = (pi + 1) + '.' + (ti + 1);
+          if (es.name) t.taskKey = es.name + '|' + t.seq;
+        });
+      });
+      all.forEach(function (x, idx) {
+        var pv = x.t.prev;
+        if (pv == null || pv === '') return;
+        var ref = null;
+        all.forEach(function (y) { if (!ref && y.oldSeq === String(pv)) ref = y; });
+        if (ref) x.t.prev = String(ref.t.seq);
+        else x.t.prev = idx > 0 ? String(all[idx - 1].t.seq) : '';
+      });
+    }
+    function addCustomPhase() {
+      es.custom = true;
+      if (!es.phases) es.phases = [];
+      es.phases.push({ name: '新阶段' + (es.phases.length + 1), tasks: [], start: null, end: null, notDo: false, _customTasks: true });
+      customRenumber();
+      render();
+    }
+    function addCustomTask(pi) {
+      var ph = es.phases && es.phases[pi];
+      if (!ph) return;
+      ph.tasks = ph.tasks || [];
+      if (ph.notDo) ph.notDo = false;
+      var t = { name: '新任务', seq: '', status: '正常', done: '未完成', dept: '', days: 1, prev: '', month: '', start: '', end: '', actual: null, milestone: false, output: '', note: '', notDo: false, taskKey: '' };
+      ph.tasks.push(t);
+      customRenumber();
+      var all = wbsAllTaskEntries();
+      var idx = -1;
+      all.forEach(function (x, i) { if (x.t === t) idx = i; });
+      if (idx >= 0) {
+        var prevSeq = idx > 0 ? String(all[idx - 1].t.seq) : '';
+        t.prev = prevSeq;
+        if (idx + 1 < all.length) {
+          var nt = all[idx + 1].t;
+          if (nt.prev == null || nt.prev === '' || String(nt.prev) === prevSeq) nt.prev = String(t.seq);
+        }
+      }
+      render();
+    }
+    function deleteCustomPhase(pi) {
+      if (!es.phases || !es.phases[pi]) return;
+      es.phases.splice(pi, 1);
+      customRenumber();
+      render();
+    }
+    function deleteCustomTask(pi, ti) {
+      var ph = es.phases && es.phases[pi];
+      if (!ph || !ph.tasks || !ph.tasks[ti]) return;
+      ph.tasks.splice(ti, 1);
+      customRenumber();
+      render();
+    }
     function monthOptsHtml() {
       return [['4', '4 个月'], ['6', '6 个月']].map(function (o) {
         return '<option value="' + o[0] + '"' + (es.months === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -4337,11 +4419,12 @@ function outOrderedBalls(arr, prog) {
       es.plan = plan;
       var nw = buildWbsProject(es.name, +es.months, plan);
       if (!nw) return;
-      nw.phases.forEach(function (ph) { ph.notDo = false; ph.tasks.forEach(function (t) { t.notDo = false; }); wbsDerivePhaseRange(ph); });
+      nw.phases.forEach(function (ph) { delete ph._customTasks; ph.notDo = false; ph.tasks.forEach(function (t) { t.notDo = false; }); wbsDerivePhaseRange(ph); });
       var at = null;
       nw.phases.forEach(function (ph) { ph.tasks.forEach(function (t) { if (String(t.seq) === String(es.anchor)) at = t; }); });
       if (es.anchor === '5.4' && at && at.end) es.anchorDate = at.end;
       es.phases = nw.phases;
+      es.custom = false;
       syncAnchorFromPhases();
     }
     function wbsLastActiveEnd() {
@@ -4441,7 +4524,7 @@ function outOrderedBalls(arr, prog) {
       html += '<label>WBS 锚点任务<select data-wbsf="anchor">' + anchorOptsHtml() + '</select></label>';
       html += '<label>锚点完成日期<input type="date" data-wbsf="anchorDate" value="' + esc(es.anchorDate) + '"></label>';
       html += '</div>';
-      html += '<div class="wbs-editor-hint">填写周期 / 锚点 / 锚点日期后自动生成进度表。阶段与任务计划时间可直接编辑，任务时间需在阶段范围内；不开展的任务或阶段会置灰。</div>';
+      html += '<div class="wbs-editor-hintbar"><div class="wbs-editor-hint">填写周期 / 锚点 / 锚点日期后自动生成进度表。阶段与任务计划时间可直接编辑，任务时间需在阶段范围内；不开展的任务或阶段会置灰。</div><button type="button" class="btn" data-wbs-editor-custom title="自定义任务编辑">自定义</button></div>';
       var delayViews = {};
       if (es.phases) {
         var draftTasks = [];
@@ -4459,7 +4542,19 @@ function outOrderedBalls(arr, prog) {
       if (!es.phases) {
         html += '<div class="empty" style="padding:34px 0">填写上面三个维度后自动生成 WBS 进度表</div>';
       } else {
-        html += '<div class="wbs-editor-wrap"><table class="wbs-editor-table"><thead><tr><th style="width:40%">阶段 / 任务</th><th>计划开始</th><th>计划结束</th><th>工时</th><th>开展</th></tr></thead><tbody>';
+        var allTaskList = [];
+        es.phases.forEach(function (ph) { (ph.tasks || []).forEach(function (t) { allTaskList.push(t); }); });
+        if (es.custom) {
+          html += '<div class="wbs-custom-toolbar"><button type="button" class="btn" data-wbs-add-phase>+ 新增阶段</button><span>阶段为父级、任务为子级；点击阶段行“+”新增任务，所有字段可直接编辑。</span></div>';
+        }
+        html += '<datalist id="wbsTaskSeqList">' + allTaskList.map(function (t) {
+          return '<option value="' + esc(t.seq) + '">' + esc(t.name || '') + '</option>';
+        }).join('') + '</datalist>';
+        html += '<div class="wbs-editor-wrap"><table class="wbs-editor-table"><thead><tr><th style="width:36%">阶段 / 任务</th><th style="width:9%">上一个任务</th><th>计划开始</th><th>计划结束</th><th>工时</th><th>开展</th></tr></thead><tbody>';
+        if (!es.phases.length) {
+          html += '<tr><td colspan="6"><div class="empty" style="padding:26px 0">暂未添加阶段，点击上方“+ 新增阶段”</div></td></tr>';
+        } else {
+        var autoPrevSeq = '';
         es.phases.forEach(function (ph, pi) {
           ph = wbsDerivePhaseRange(ph);
           var phDis = !!ph.notDo;
@@ -4486,13 +4581,20 @@ function outOrderedBalls(arr, prog) {
           var phaseEndLines = phaseDelays.map(function (d) {
             return '<span class="wbs-delay-line"><span class="wbs-delay-tag">' + esc(d.seq) + '次</span><input type="date" data-wbsf="phase-delay-end" data-pi="' + pi + '" data-seq="' + esc(d.seq) + '" value="' + esc(d.end || '') + '"' + (phDis ? ' disabled' : '') + '></span>';
           }).join('');
-          html += '<tr class="wbs-phase-row' + (phDis ? ' wbs-editor-disabled' : '') + '"><td><span class="wbs-phase-name">' + esc(ph.name) + '<span class="wbs-phase-tag">阶段</span></span></td>' +
+          var phaseNameCell = es.custom
+            ? '<div class="wbs-custom-line"><input type="text" class="wbs-name-input" data-wbsf="phase-name" data-pi="' + pi + '" value="' + esc(ph.name || '') + '" placeholder="阶段名称"><button type="button" class="wbs-mini-btn" data-wbs-add-task data-pi="' + pi + '" title="新增任务">+</button><button type="button" class="wbs-mini-btn" data-wbs-del-phase data-pi="' + pi + '" title="删除阶段">×</button></div>'
+            : '<span class="wbs-phase-name">' + esc(ph.name) + '<span class="wbs-phase-tag">阶段</span></span>';
+          html += '<tr class="wbs-phase-row' + (phDis ? ' wbs-editor-disabled' : '') + '"><td>' + phaseNameCell + '</td>' +
+            '<td class="wbs-prev-cell">—</td>' +
             '<td><input type="date" data-wbsf="phase-start" data-pi="' + pi + '" value="' + esc(ph.start || '') + '"' + (phDis ? ' disabled' : '') + '>' + phaseStartLines + '</td>' +
             '<td><input type="date" data-wbsf="phase-end" data-pi="' + pi + '" value="' + esc(ph.end || '') + '"' + (phDis ? ' disabled' : '') + '>' + phaseEndLines + '</td>' +
             '<td class="wbs-days">—</td>' +
             '<td><select data-wbsf="phase-notdo" data-pi="' + pi + '"><option value="0"' + (phDis ? '' : ' selected') + '>开展</option><option value="1"' + (phDis ? ' selected' : '') + '>不开展</option></select></td></tr>';
           ph.tasks.forEach(function (t, ti) {
             var dis = phDis || !!t.notDo;
+            var defaultPrev = autoPrevSeq;
+            autoPrevSeq = String(t.seq);
+            var prevVal = t.prev == null ? defaultPrev : t.prev;
             var dvs = delayViews[t.taskKey] || [];
             var startLines = dvs.map(function (v) {
               return '<span class="wbs-delay-line"><span class="wbs-delay-tag">' + esc(v.seq) + '次</span><input type="date" data-wbsf="task-delay-start" data-pi="' + pi + '" data-ti="' + ti + '" data-seq="' + esc(v.seq) + '" value="' + esc(v.start || '') + '"' + (dis ? ' disabled' : '') + '></span>';
@@ -4500,13 +4602,21 @@ function outOrderedBalls(arr, prog) {
             var endLines = dvs.map(function (v) {
               return '<span class="wbs-delay-line"><span class="wbs-delay-tag">' + esc(v.seq) + '次</span><input type="date" data-wbsf="task-delay-end" data-pi="' + pi + '" data-ti="' + ti + '" data-seq="' + esc(v.seq) + '" value="' + esc(v.end || '') + '"' + (dis ? ' disabled' : '') + '></span>';
             }).join('');
-            html += '<tr class="wbs-task-row' + (dis ? ' wbs-editor-disabled' : '') + '"><td><span class="wbs-task-name"><span class="wbs-seq">' + esc(t.seq) + '</span>' + esc(t.name) + '</span></td>' +
+            var taskNameCell = es.custom
+              ? '<div class="wbs-custom-line"><span class="wbs-seq">' + esc(t.seq) + '</span><input type="text" class="wbs-name-input" data-wbsf="task-name" data-pi="' + pi + '" data-ti="' + ti + '" value="' + esc(t.name || '') + '" placeholder="任务名称"><button type="button" class="wbs-mini-btn" data-wbs-del-task data-pi="' + pi + '" data-ti="' + ti + '" title="删除任务">×</button></div>'
+              : '<span class="wbs-task-name"><span class="wbs-seq">' + esc(t.seq) + '</span>' + esc(t.name) + '</span>';
+            var daysInner = (es.custom
+              ? '<input type="number" class="wbs-days-input" min="1" step="1" data-wbsf="task-days" data-pi="' + pi + '" data-ti="' + ti + '" value="' + esc(t.days || 1) + '"' + (dis ? ' disabled' : '') + '> 天'
+              : (t.days || 0) + ' 天') + dvs.map(function (v) { return '<span class="wbs-delay-sub">' + esc(v.seq) + '次延期：' + v.days + ' 天</span>'; }).join('');
+            html += '<tr class="wbs-task-row' + (dis ? ' wbs-editor-disabled' : '') + '"><td>' + taskNameCell + '</td>' +
+              '<td><input type="text" class="wbs-prev-input" list="wbsTaskSeqList" data-wbsf="task-prev" data-pi="' + pi + '" data-ti="' + ti + '" value="' + esc(prevVal) + '" placeholder="—"></td>' +
               '<td><input type="date" data-wbsf="task-start" data-pi="' + pi + '" data-ti="' + ti + '" value="' + esc(t.start || '') + '"' + (dis ? ' disabled' : '') + '>' + startLines + '</td>' +
               '<td><input type="date" data-wbsf="task-end" data-pi="' + pi + '" data-ti="' + ti + '" value="' + esc(t.end || '') + '"' + (dis ? ' disabled' : '') + '>' + endLines + '</td>' +
-              '<td class="wbs-days">' + (t.days || 0) + ' 天' + dvs.map(function (v) { return '<span class="wbs-delay-sub">' + esc(v.seq) + '次延期：' + v.days + ' 天</span>'; }).join('') + '</td>' +
+              '<td class="wbs-days">' + daysInner + '</td>' +
               '<td><select data-wbsf="task-notdo" data-pi="' + pi + '" data-ti="' + ti + '"' + (phDis ? ' disabled' : '') + '><option value="0"' + (t.notDo ? '' : ' selected') + '>开展</option><option value="1"' + (t.notDo ? ' selected' : '') + '>不开展</option></select></td></tr>';
           });
         });
+        }
         html += '</tbody></table></div>';
       }
       html += '<div class="wbs-editor-savebar"><span style="margin-right:auto;font-size:11px;color:var(--text-3)">保存后返回项目编辑弹窗，再点击“保存”写入 WBS 进度板块。</span><button type="button" class="btn primary" data-wbs-editor-save>保存进度</button></div>';
@@ -4537,6 +4647,64 @@ function outOrderedBalls(arr, prog) {
       var pi = +el.getAttribute('data-pi');
       var ph = es.phases && es.phases[pi];
       if (!ph) return;
+      if (kind === 'task-prev') {
+        var pti = +el.getAttribute('data-ti');
+        var pt = ph.tasks[pti];
+        if (!pt) return;
+        var pv = String(el.value || '').trim();
+        if (pv) {
+          var validSeq = false, selfSeq = false;
+          es.phases.forEach(function (p) {
+            (p.tasks || []).forEach(function (x) {
+              if (String(x.seq) === pv) { validSeq = true; if (x === pt) selfSeq = true; }
+            });
+          });
+          if (!validSeq) { toast('请输入有效的任务编号'); render(); return; }
+          if (selfSeq) { toast('上一个任务不能是当前任务'); render(); return; }
+        }
+        pt.prev = pv;
+        el.value = pv;
+        return;
+      }
+      if (kind === 'phase-name') {
+        if (!es.custom) return;
+        ph.name = String(el.value || '').trim() || '未命名阶段';
+        render(); return;
+      }
+      if (kind === 'task-name') {
+        if (!es.custom) return;
+        var nti = +el.getAttribute('data-ti');
+        var nt = ph.tasks[nti];
+        if (!nt) return;
+        nt.name = String(el.value || '').trim() || '未命名任务';
+        render(); return;
+      }
+      if (kind === 'task-days') {
+        var dti3 = +el.getAttribute('data-ti');
+        var dtd = ph.tasks[dti3];
+        if (!dtd) return;
+        var ndays = Math.max(1, Math.floor(Number(el.value) || 1));
+        var dns = dtd.start || '', dne = dtd.end || '';
+        if (dns) dne = iso(addWdForward(parse(dns), ndays - 1));
+        else if (dne) dns = iso(addWdBack(parse(dne), ndays));
+        if (!dns || !dne) { dtd.days = ndays; render(); return; }
+        var dnsp = parse(dns), dnep = parse(dne), dadj = false;
+        if (!isWorkdayDate(dnsp)) { dnsp = nextWd(dnsp); dns = iso(dnsp); dadj = true; }
+        if (!isWorkdayDate(dnep)) { dnep = prevWd(dnep); dne = iso(dnep); dadj = true; }
+        if (dnsp > dnep) { toast('任务开始时间不能晚于结束时间'); render(); return; }
+        if ((ph.start && dnsp < parse(ph.start)) || (ph.end && dnep > parse(ph.end))) { toast('任务计划时间需在阶段计划时间范围内'); render(); return; }
+        var dactive = ph.tasks.filter(function (x) { return !x.notDo; });
+        var dpos = dactive.indexOf(dtd);
+        var dbefore = dactive.slice(0, dpos), dafter = dactive.slice(dpos + 1);
+        if (dbefore.length && ph.start && workdaysBetween(parse(ph.start), prevWd(dnsp)) < dbefore.length) { toast('调整后阶段前部时间不足'); render(); return; }
+        if (dafter.length && ph.end && workdaysBetween(nextWd(dnep), parse(ph.end)) < dafter.length) { toast('调整后阶段后部时间不足'); render(); return; }
+        dtd.start = dns; dtd.end = dne; dtd.days = Math.max(1, workdaysBetween(dnsp, dnep));
+        dtd.month = dnsp.getFullYear() + '年' + (dnsp.getMonth() + 1) + '月';
+        wbsReflowAround(ph, dti3);
+        syncAnchorFromPhases();
+        if (dadj) toast('计划时间已自动调整到工作日');
+        render(); return;
+      }
       if (kind === 'task-delay-start' || kind === 'task-delay-end') {
         var dti = +el.getAttribute('data-ti');
         var dt = ph.tasks[dti];
@@ -4605,7 +4773,11 @@ function outOrderedBalls(arr, prog) {
       if (kind === 'phase-start' || kind === 'phase-end') {
         var sv = kind === 'phase-start' ? el.value : ph.start;
         var evv = kind === 'phase-end' ? el.value : ph.end;
-        if (!sv || !evv) { render(); return; }
+        if (!sv || !evv) {
+          if (kind === 'phase-start') ph.start = sv || '';
+          else ph.end = evv || '';
+          render(); return;
+        }
         var ps = parse(sv), pe = parse(evv), phaseAdjusted = false;
         if (!isWorkdayDate(ps)) { ps = nextWd(ps); sv = iso(ps); phaseAdjusted = true; }
         if (!isWorkdayDate(pe)) { pe = prevWd(pe); evv = iso(pe); phaseAdjusted = true; }
@@ -4625,17 +4797,21 @@ function outOrderedBalls(arr, prog) {
         if (!t) return;
         var ns = kind === 'task-start' ? el.value : t.start;
         var ne = kind === 'task-end' ? el.value : t.end;
-        if (!ns || !ne) { render(); return; }
+        if (!ns || !ne) {
+          if (kind === 'task-start') t.start = ns || '';
+          else t.end = ne || '';
+          render(); return;
+        }
         var nsp = parse(ns), nep = parse(ne), taskAdjusted = false;
         if (!isWorkdayDate(nsp)) { nsp = nextWd(nsp); ns = iso(nsp); taskAdjusted = true; }
         if (!isWorkdayDate(nep)) { nep = prevWd(nep); ne = iso(nep); taskAdjusted = true; }
         if (nsp > nep) { toast('任务开始时间不能晚于结束时间'); render(); return; }
-        if (nsp < parse(ph.start) || nep > parse(ph.end)) { toast('任务计划时间需在阶段计划时间范围内'); render(); return; }
+        if ((ph.start && nsp < parse(ph.start)) || (ph.end && nep > parse(ph.end))) { toast('任务计划时间需在阶段计划时间范围内'); render(); return; }
         var active = ph.tasks.filter(function (x) { return !x.notDo; });
         var pos = active.indexOf(t);
         var before = active.slice(0, pos), after = active.slice(pos + 1);
-        if (before.length && workdaysBetween(parse(ph.start), prevWd(nsp)) < before.length) { toast('调整后阶段前部时间不足'); render(); return; }
-        if (after.length && workdaysBetween(nextWd(nep), parse(ph.end)) < after.length) { toast('调整后阶段后部时间不足'); render(); return; }
+        if (before.length && ph.start && workdaysBetween(parse(ph.start), prevWd(nsp)) < before.length) { toast('调整后阶段前部时间不足'); render(); return; }
+        if (after.length && ph.end && workdaysBetween(nextWd(nep), parse(ph.end)) < after.length) { toast('调整后阶段后部时间不足'); render(); return; }
         t.start = ns; t.end = ne; t.days = Math.max(1, workdaysBetween(nsp, nep));
         wbsReflowAround(ph, ti);
         syncAnchorFromPhases();
@@ -4644,8 +4820,32 @@ function outOrderedBalls(arr, prog) {
       }
     });
     body.addEventListener('click', function (ev) {
+      var addPhaseBtn = ev.target.closest('[data-wbs-add-phase]');
+      if (addPhaseBtn) { addCustomPhase(); return; }
+      var addTaskBtn = ev.target.closest('[data-wbs-add-task]');
+      if (addTaskBtn) { addCustomTask(+addTaskBtn.getAttribute('data-pi')); return; }
+      var delPhaseBtn = ev.target.closest('[data-wbs-del-phase]');
+      if (delPhaseBtn) { deleteCustomPhase(+delPhaseBtn.getAttribute('data-pi')); return; }
+      var delTaskBtn = ev.target.closest('[data-wbs-del-task]');
+      if (delTaskBtn) { deleteCustomTask(+delTaskBtn.getAttribute('data-pi'), +delTaskBtn.getAttribute('data-ti')); return; }
+      if (ev.target.closest('[data-wbs-editor-custom]')) {
+        es.custom = true;
+        es.phases = [];
+        es.delayRecords = [];
+        render();
+        toast('已清空阶段与任务，点击“+”新增');
+        return;
+      }
       if (ev.target.closest('[data-wbs-editor-save]')) {
-        if (!es.phases) { toast('请先填写三个维度生成 WBS 进度表'); return; }
+        if (!es.phases || !es.phases.length) {
+          toast(es.custom ? '请先点击“+ 新增阶段”添加阶段' : '请先填写三个维度生成 WBS 进度表');
+          return;
+        }
+        if (es.custom) {
+          customRenumber();
+          if (!wbsAllTaskEntries().length) { toast('请先点击阶段行内的“+”添加任务'); return; }
+          es.phases.forEach(function (ph) { ph._customTasks = true; });
+        }
         es.phases.forEach(wbsDerivePhaseRange);
         syncAnchorFromPhases();
         var out = cloneObj(es.phases);
@@ -4657,7 +4857,9 @@ function outOrderedBalls(arr, prog) {
     mask.addEventListener('click', function (ev) {
       if (ev.target === mask || (ev.target.closest && ev.target.closest('[data-wbs-editor-close]'))) closeWbsEditor();
     });
-    if (!es.phases) generate();
+    if (es.phases) {
+      if (es.custom) customRenumber();
+    } else generate();
     render();
   }
 
