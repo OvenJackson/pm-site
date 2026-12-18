@@ -72,7 +72,10 @@
         <div class="snapshot-top"><span class="live-dot"></span>数据快照</div>
         <b id="snapshotDate">—</b>
         <span id="snapshotSource">产品项目管理表.xlsx</span>
-        <button class="snapshot-save" type="button" data-act="save-now">保存</button>
+        <div style="display:flex;gap:6px;margin-top:8px">
+          <button class="snapshot-save" type="button" data-act="export-html" style="flex:1;width:auto;margin-top:0;background:var(--surface);color:var(--text);border:1px solid var(--border-strong)">导出</button>
+          <button class="snapshot-save" type="button" data-act="save-now" style="flex:1;width:auto;margin-top:0">保存</button>
+        </div>
       </div>
       
     </div>
