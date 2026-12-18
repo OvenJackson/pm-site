@@ -6781,7 +6781,7 @@ function poolAddRowHtml() {
       bundle += '<script>(function(){var a=' + appJson + ';var o={};var t=' + now + ';window.PM_LOCAL_FILE={app:a,ov:o,ts:t};try{localStorage.setItem("pm_app_v1",JSON.stringify(a));localStorage.setItem("pm_overrides_v1","{}");localStorage.setItem("pm_last_save",String(t));}catch(e){}})();</script>\n';
       if (xlsxText) bundle += '<script>' + escapeInlineScript(xlsxText) + '</script>\n';
       bundle += appText ? '<script>' + escapeInlineScript(appText) + '</script>\n' : '<script src="' + appUrl + '"></script>\n';
-      html = html.replace(/<\/body>/i, bundle + '</body>');
+      html = html.replace(/<\/body>/i, function () { return bundle + '</body>'; });
       var d = new Date();
       var pad = function (n) { return (n < 10 ? '0' : '') + n; };
       var fname = '产品项目管理-最新数据-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.html';
