@@ -230,7 +230,8 @@
   /* ---------------- 本地修改（localStorage） ---------------- */
   var OV_KEY = 'pm_overrides_v1';
   var TS_KEY = 'pm_last_save';
-  var localTs = parseInt(localStorage.getItem(TS_KEY) || '0', 10) || 0;
+  var localTs = 0;
+  try { localTs = parseInt(localStorage.getItem(TS_KEY) || '0', 10) || 0; } catch (e) { localTs = 0; }
   var filePayload = window.PM_LOCAL_FILE || null;
   var serverPayload = window.PM_LOCAL_SAVE || null;
   var onlinePayload = window.PM_ONLINE_STATE || null;
@@ -257,7 +258,8 @@
   }
   var OV = {};
   try { OV = JSON.parse(localStorage.getItem(OV_KEY) || '{}') || {}; } catch (e) { OV = {}; }
-  var hasLocalOv = !!localStorage.getItem(OV_KEY);
+  var hasLocalOv = false;
+  try { hasLocalOv = !!localStorage.getItem(OV_KEY); } catch (e) { hasLocalOv = false; }
   payloads.forEach(function (p) {
     if (!hasLocalOv && p.ov) OV = mergeOverrideData(OV, p.ov, Number(p.ts || 0) > localTs);
   });
@@ -495,7 +497,8 @@
     delete APP.clearBuiltinWbs;
     delete APP.clearedKeyWbs;
   } catch (e) {}
-  var hasLocalApp = !!localStorage.getItem(APP_KEY);
+  var hasLocalApp = false;
+  try { hasLocalApp = !!localStorage.getItem(APP_KEY); } catch (e) { hasLocalApp = false; }
   payloads.forEach(function (p) {
     if (hasLocalApp || !p.app) return;
     var mergedApp = mergeAppData(APP, p.app, Number(p.ts || 0) > localTs);
@@ -6627,6 +6630,7 @@ function poolAddRowHtml() {
         else if (act === 'edit-key') { openProjectForm('key-edit', id); }
         else if (act === 'del-key') { deleteKeyProject(id); }
         else if (act === 'save-now') { saveNow(); }
+        else if (act === 'export-html') { exportSiteHtml(); }
         else if (act === 'print') { window.print(); }
         $('#searchResults').hidden = true;
         ev.stopPropagation();
@@ -6689,6 +6693,110 @@ function poolAddRowHtml() {
     var end = html.indexOf('</script>', start);
     if (start >= 0 && end >= 0) html = html.slice(0, start) + 'window.PM_DATA = ' + json + ';\n' + html.slice(end);
     return html;
+  }
+
+  function escapeInlineScript(s) {
+    return String(s || '').replace(/<\/script/gi, '<\\/script');
+  }
+
+  function fetchTextSafe(url) {
+    if (!url || typeof fetch !== 'function') return Promise.resolve(null);
+    return fetch(url, { cache: 'no-store' }).then(function (r) {
+      return r && r.ok ? r.text() : null;
+    }).catch(function () { return null; });
+  }
+
+  function buildExportData() {
+    syncYearData();
+    var src = (typeof D_ALL !== 'undefined' && D_ALL) ? D_ALL : D;
+    var out = {
+      meta: cloneObj(D.meta),
+      map: cloneObj(D.map),
+      pool: cloneObj(src.pool || D.pool),
+      keyProjects: cloneObj(src.keyProjects || D.keyProjects),
+      outsourcing: cloneObj(src.outsourcing || D.outsourcing),
+      colors: cloneObj(src.colors || D.colors),
+      wbs: cloneObj(src.wbs || D.wbs)
+    };
+    out.meta = out.meta || {};
+    out.meta.months = cloneObj((D_ALL && D_ALL.months) || D.meta.months || []);
+    (out.wbs || []).forEach(function (w) {
+      (w.phases || []).forEach(function (ph) {
+        (ph.tasks || []).forEach(function (t) {
+          var e = taskEff(t);
+          t.done = e.done; t.actual = e.actual;
+          t.start = e.start; t.end = e.end; t.days = e.days; t.notDo = !!e.notDo;
+          if (e.status != null) t.status = e.status;
+        });
+      });
+    });
+    return out;
+  }
+
+  function buildExportDocHtml() {
+    var doc = document.documentElement.cloneNode(true);
+    var view = doc.querySelector('#view'); if (view) view.innerHTML = '';
+    var db = doc.querySelector('#drawerBody'); if (db) db.innerHTML = '';
+    var mb = doc.querySelector('#modalBody'); if (mb) mb.innerHTML = '';
+    var dr = doc.querySelector('#drawer'); if (dr) dr.hidden = true;
+    var dm = doc.querySelector('#drawerMask'); if (dm) dm.hidden = true;
+    var mm = doc.querySelector('#modalMask'); if (mm) mm.hidden = true;
+    var md = doc.querySelector('.modal'); if (md) { md.classList.remove('wide'); md.style.width = ''; }
+    var toastEl = doc.querySelector('#toast'); if (toastEl) toastEl.hidden = true;
+    var sr = doc.querySelector('#searchResults'); if (sr) { sr.innerHTML = ''; sr.hidden = true; }
+    var gs = doc.querySelector('#globalSearch'); if (gs) gs.value = '';
+    var imp = doc.querySelector('#importFileInput'); if (imp && imp.parentNode) imp.parentNode.removeChild(imp);
+    Array.prototype.slice.call(doc.querySelectorAll('.modal-mask:not(#modalMask), .delay-mask, #wbsEditorMask, #delayMask')).forEach(function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    return '<!DOCTYPE html>\n' + doc.outerHTML;
+  }
+
+  function exportSiteHtml() {
+    var appEl = document.querySelector('script[src*="assets/app.js"]');
+    var cssEl = document.querySelector('link[href*="assets/styles.css"]');
+    var appUrl = appEl ? (appEl.getAttribute('src') || 'assets/app.js') : 'assets/app.js';
+    var cssUrl = cssEl ? (cssEl.getAttribute('href') || 'assets/styles.css') : 'assets/styles.css';
+    var now = Date.now();
+    Promise.all([
+      fetchTextSafe(cssUrl),
+      fetchTextSafe(appUrl),
+      fetchTextSafe('assets/xlsx.full.min.js')
+    ]).then(function (res) {
+      var cssText = res[0], appText = res[1], xlsxText = res[2];
+      var html = buildExportDocHtml();
+      html = html.replace(/<script[^>]*>\s*window\.PM_ONLINE_MODE\s*=\s*true;?\s*<\/script>\s*/gi, '');
+      html = html.replace(/\s*<script[^>]+src=["'][^"']*(?:local_overrides\.js|data\/data\.js|assets\/app\.js|assets\/xlsx\.full\.min\.js)[^"']*["'][^>]*>\s*<\/script>/gi, '');
+      if (cssText) {
+        html = html.replace(/<link[^>]+href=["'][^"']*assets\/styles\.css[^"']*["'][^>]*>/i, '<style>\n' + String(cssText).replace(/<\/style/gi, '<\\/style') + '\n</style>');
+      }
+      var dataJson = escapeInlineScript(JSON.stringify(buildExportData()));
+      var appMini = {
+        delayRecords: cloneObj(APP.delayRecords || {}),
+        recycle: cloneObj(APP.recycle || []),
+        wbsAutoDone: cloneObj(APP.wbsAutoDone || {})
+      };
+      var appJson = escapeInlineScript(JSON.stringify(appMini));
+      var bundle = '<script>window.PM_DATA = ' + dataJson + ';</script>\n';
+      bundle += '<script>(function(){var a=' + appJson + ';var o={};var t=' + now + ';window.PM_LOCAL_FILE={app:a,ov:o,ts:t};try{localStorage.setItem("pm_app_v1",JSON.stringify(a));localStorage.setItem("pm_overrides_v1","{}");localStorage.setItem("pm_last_save",String(t));}catch(e){}})();</script>\n';
+      if (xlsxText) bundle += '<script>' + escapeInlineScript(xlsxText) + '</script>\n';
+      bundle += appText ? '<script>' + escapeInlineScript(appText) + '</script>\n' : '<script src="' + appUrl + '"></script>\n';
+      html = html.replace(/<\/body>/i, bundle + '</body>');
+      var d = new Date();
+      var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+      var fname = '产品项目管理-最新数据-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.html';
+      var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        URL.revokeObjectURL(a.href);
+        if (a.parentNode) a.parentNode.removeChild(a);
+      }, 1000);
+      toast('已导出最新数据网站（HTML）');
+    }).catch(function () { toast('导出失败，请重试'); });
   }
 
   var autoSyncCapable = Array.prototype.slice.call(document.scripts).some(function (s) { return !s.src && s.textContent.indexOf('window.PM_DATA') >= 0; });
