@@ -4154,11 +4154,14 @@ function outOrderedBalls(arr, prog) {
   }
 
   var WBS_FORM_DRAFT = null;
-  var wbsEditorEl = null;
-  function closeWbsEditor() {
+  var wbsEditorEl = null, wbsEditorCancelCb = null;
+  function closeWbsEditor(silent) {
+    var cb = wbsEditorCancelCb;
+    wbsEditorCancelCb = null;
     if (wbsEditorEl && wbsEditorEl.parentNode) wbsEditorEl.parentNode.removeChild(wbsEditorEl);
     wbsEditorEl = null;
     document.body.style.overflow = '';
+    if (!silent && cb) { try { cb(); } catch (e) {} }
   }
   function wbsDerivePhaseRange(ph) {
     if (!ph.start || !ph.end) {
@@ -4322,6 +4325,7 @@ function outOrderedBalls(arr, prog) {
       '</style><div class="modal" style="width:min(1240px,98vw)"><div class="modal-head"><b>WBS 进度编辑</b><button class="icon-btn" type="button" data-wbs-editor-close title="关闭">✕</button></div><div class="modal-body" id="wbsEditorBody"></div></div>';
     document.body.appendChild(mask);
     wbsEditorEl = mask;
+    wbsEditorCancelCb = ctx.onCancel || null;
     document.body.style.overflow = 'hidden';
     var body = $('#wbsEditorBody');
     var lastDelayViews = {};
@@ -4850,6 +4854,7 @@ function outOrderedBalls(arr, prog) {
         syncAnchorFromPhases();
         var out = cloneObj(es.phases);
         out.forEach(function (ph) { if (ph.notDo) ph.tasks.forEach(function (t) { t.notDo = true; }); });
+        wbsEditorCancelCb = null;
         ctx.onSave({ months: es.months, anchor: es.anchor, anchorDate: es.anchorDate, plan: es.plan, phases: out, delayRecords: cloneObj(es.delayRecords) });
         closeWbsEditor();
       }
@@ -5125,11 +5130,6 @@ function poolAddRowHtml() {
     var typeOpts = PROJECT_TYPES.map(function (t) { return '<option value="' + esc(t) + '">' + esc(t) + '</option>'; }).join('');
     var statusOpts = ['未开展', '正常', '暂停'].map(function (t) { return '<option value="' + t + '">' + t + '</option>'; }).join('');
     var priOpts = ['', 'P0', 'P1', 'P2'].map(function (t) { return '<option value="' + t + '">' + (t || '无') + '</option>'; }).join('');
-    var monthOpts = '<option value="">请选择</option>' + ['4', '6'].map(function (n) { return '<option value="' + n + '">' + n + ' 个月</option>'; }).join('');
-    var anchorOpts = '<option value="">请选择</option>' + ['4.2|TR4 中试技术评审', '5.4|ADCP 产品中试转产评审', '2.6|项目立项', '3.2|TR3 小试技术评审', '1.4|CDCP 产品概念决策评审'].map(function (x) {
-      var a = x.split('|');
-      return '<option value="' + a[0] + '">' + a[0] + ' ' + a[1] + '</option>';
-    }).join('');
     return '<div class="batch-row pool-batch-row">' +
       '<label>项目名称 *<input data-paf="name" placeholder="请输入项目名称"></label>' +
       '<label>产品开发类型<select data-paf="type">' + typeOpts + '</select></label>' +
@@ -5140,17 +5140,11 @@ function poolAddRowHtml() {
       '<div class="batch-flags"><label><input type="checkbox" data-paf="isKey">重点</label><label><input type="checkbox" data-paf="genWbs">WBS</label></div>' +
       '<button type="button" class="btn out-row-del" data-prowdel title="移除">×</button>' +
       '<label class="batch-note">备注<input data-paf="note" placeholder="选填"></label>' +
-      '<div class="pool-wbs-setup" data-wbs-setup hidden>' +
-        '<label>WBS 项目周期<select data-paf="months">' + monthOpts + '</select></label>' +
-        '<label>锚点任务<select data-paf="anchor">' + anchorOpts + '</select></label>' +
-        '<label>锚点完成日期<input type="date" data-paf="anchorDate"></label>' +
-        '<div class="wbs-setup-hint">生成 WBS 需填写计划完成时间或锚点完成日期；周期与锚点可手动调整。</div>' +
-      '</div>' +
       '</div>';
   }
   function openPoolAdd() {
     var h = '<form id="poolAddForm">';
-    h += '<div class="out-form-tip">可一次添加多个项目；勾选 WBS 并填写周期与锚点后，保存时会同步生成 WBS 任务清单。</div>';
+    h += '<div class="out-form-tip">可一次添加多个项目；勾选 WBS 将进入 WBS 进度编辑弹窗，在弹窗顶部填写周期 / 锚点 / 锚点日期并点击“保存进度”后，项目自动新增并生成 WBS 任务清单。</div>';
     h += '<div id="poolAddRows" class="batch-rows">' + poolAddRowHtml() + '</div>';
     h += '<div class="out-add-tools"><button type="button" id="poolAddLine" class="btn">+ 添加一行</button></div>';
     h += '<div class="form-actions"><button type="button" class="btn imp-open-btn" data-pool-imp><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h4l1.4 1.6H14.5v8H1.5z"/></svg>批量导入</button><button type="button" class="btn" data-modal-close>取消</button><button type="submit" class="btn primary">保存</button></div>';
@@ -5158,6 +5152,67 @@ function poolAddRowHtml() {
     openModal('新增项目', h);
     var modal = document.querySelector('.modal'); if (modal) modal.classList.add('wide');
     var rows = $('#poolAddRows');
+    function rowInfo(row) {
+      return {
+        name: row.querySelector('[data-paf="name"]').value.trim(),
+        type: row.querySelector('[data-paf="type"]').value,
+        status: row.querySelector('[data-paf="status"]').value || '未开展',
+        owner: row.querySelector('[data-paf="owner"]').value.trim(),
+        plan: row.querySelector('[data-paf="plan"]').value || '',
+        priority: row.querySelector('[data-paf="priority"]').value,
+        isKey: row.querySelector('[data-paf="isKey"]').checked,
+        genWbs: row.querySelector('[data-paf="genWbs"]').checked,
+        note: row.querySelector('[data-paf="note"]').value.trim()
+      };
+    }
+    function addPoolRowProject(row, res) {
+      var d = rowInfo(row);
+      if (!d.name) { toast('请输入项目名称'); return false; }
+      if (D.pool.some(function (x) { return x.name === d.name; })) { toast('已存在同名项目，请更换项目名称'); return false; }
+      var p = {
+        id: uid('p'), type: d.type, status: d.status, done: '未完成', name: d.name,
+        must: '□', owner: d.owner, founded: TODAY, started: TODAY, plan: res.plan || d.plan || null,
+        actual: null, priority: d.priority, phase: '', note: d.note, isKey: !!d.isKey
+      };
+      revivePurgedName(d.name);
+      D.pool.push(p);
+      APP.poolAdded.push(cloneObj(p));
+      if (d.isKey) ensureKey(p);
+      if (res.phases && res.phases.length) applyWbsPhases(d.name, res.phases, res.months);
+      else if (p.plan) upsertWbs(d.name, +(res.months || (isShortType(d.type) ? 4 : 6)), p.plan);
+      if (res.delayRecords) setProjectDelayRecords(d.name, res.delayRecords);
+      appSave();
+      if (rows.children.length <= 1) closeModal();
+      else if (row.parentNode) row.parentNode.removeChild(row);
+      render();
+      toast('已新增项目并保存 WBS 进度');
+      return true;
+    }
+    function openRowWbsEditor(row) {
+      var gen = row.querySelector('[data-paf="genWbs"]');
+      var nameEl = row.querySelector('[data-paf="name"]');
+      var d = rowInfo(row);
+      if (!d.name) {
+        if (gen) gen.checked = false;
+        toast('请先填写项目名称');
+        if (nameEl) nameEl.focus();
+        return;
+      }
+      var dupRow = $$('.batch-row', rows).some(function (r) { return r !== row && rowInfo(r).name === d.name; });
+      if (dupRow || D.pool.some(function (x) { return x.name === d.name; })) {
+        if (gen) gen.checked = false;
+        toast('已存在同名项目，请更换项目名称');
+        return;
+      }
+      var m = isShortType(d.type) ? '4' : '6';
+      openWbsEditor({
+        name: d.name, type: d.type, plan: d.plan, months: m, anchor: '5.4', anchorDate: d.plan || '',
+        phases: null,
+        delayRecords: [],
+        onSave: function (res) { addPoolRowProject(row, res); },
+        onCancel: function () { if (gen) gen.checked = false; }
+      });
+    }
     $('#poolAddLine').addEventListener('click', function () {
       rows.insertAdjacentHTML('beforeend', poolAddRowHtml());
     });
@@ -5170,79 +5225,38 @@ function poolAddRowHtml() {
     rows.addEventListener('change', function (ev) {
       var t = ev.target, row = t.closest('.batch-row');
       if (!row) return;
-      var gen = row.querySelector('[data-paf="genWbs"]');
-      var type = row.querySelector('[data-paf="type"]');
-      var months = row.querySelector('[data-paf="months"]');
-      var anchor = row.querySelector('[data-paf="anchor"]');
-      var plan = row.querySelector('[data-paf="plan"]');
-      var anchorDate = row.querySelector('[data-paf="anchorDate"]');
-      if (t.getAttribute('data-paf') === 'genWbs') {
-        row.querySelector('[data-wbs-setup]').hidden = !gen.checked;
-        if (gen.checked) {
-          if (!months.value) months.value = '6';
-          if (!anchor.value) anchor.value = '5.4';
-          if (!anchorDate.value && plan.value) anchorDate.value = plan.value;
-        }
-      }
-      if (t.getAttribute('data-paf') === 'type' && gen.checked) {
-        if (!months.value) months.value = '6';
-        if (!anchor.value) anchor.value = '5.4';
-      }
-      if (t.getAttribute('data-paf') === 'plan' && gen.checked && !anchorDate.value) anchorDate.value = plan.value;
+      if (t.getAttribute('data-paf') === 'genWbs' && t.checked) openRowWbsEditor(row);
     });
     var imp = $('[data-pool-imp]');
     if (imp) imp.addEventListener('click', function () { openImportPicker(); });
     $('#poolAddForm').addEventListener('submit', function (ev) {
       ev.preventDefault();
-      var items = [], bad = null, dup = null;
+      var items = [], bad = null, dup = null, wbsRow = null;
       var seen = {};
       $$('.batch-row', rows).forEach(function (row) {
+        var d = rowInfo(row);
         var nameEl = row.querySelector('[data-paf="name"]');
-        var name = nameEl.value.trim();
-        if (!name && !bad) bad = nameEl;
-        if (name) {
-          if (seen[name] || D.pool.some(function (x) { return x.name === name; })) { if (!dup) dup = name; }
-          seen[name] = true;
+        if (!d.name && !bad) bad = nameEl;
+        if (d.name) {
+          if (seen[d.name] || D.pool.some(function (x) { return x.name === d.name; })) { if (!dup) dup = d.name; }
+          seen[d.name] = true;
         }
-        items.push({
-          name: name,
-          type: row.querySelector('[data-paf="type"]').value,
-          status: row.querySelector('[data-paf="status"]').value || '未开展',
-          owner: row.querySelector('[data-paf="owner"]').value.trim(),
-          plan: row.querySelector('[data-paf="plan"]').value || null,
-          priority: row.querySelector('[data-paf="priority"]').value,
-          isKey: row.querySelector('[data-paf="isKey"]').checked,
-          genWbs: row.querySelector('[data-paf="genWbs"]').checked,
-          months: row.querySelector('[data-paf="months"]').value,
-          anchor: row.querySelector('[data-paf="anchor"]').value,
-          anchorDate: row.querySelector('[data-paf="anchorDate"]').value || '',
-          note: row.querySelector('[data-paf="note"]').value.trim(),
-          rowEl: row
-        });
+        if (d.genWbs && !wbsRow) wbsRow = row;
+        items.push(d);
       });
       if (bad) { bad.focus(); toast('项目名称为必填项'); return; }
       if (dup) { toast('项目“' + dup + '”已存在，请修改后保存'); return; }
-      var badWbs = null;
-      items.forEach(function (d) {
-        if (!d.genWbs) return;
-        if (d.months !== '4' && d.months !== '6') d.months = isShortType(d.type) ? '4' : '6';
-        d.anchor = d.anchor || '5.4';
-        if (!d.anchorDate && d.plan) d.anchorDate = d.plan;
-        if (!d.plan && d.anchorDate) d.plan = planFromAnchor(+(d.months || '4'), d.anchor, d.anchorDate) || null;
-        if (!d.plan && !badWbs) badWbs = d.rowEl.querySelector('[data-paf="plan"]');
-      });
-      if (badWbs) { badWbs.focus(); toast('生成 WBS 的项目需填写计划完成时间或锚点完成日期'); return; }
+      if (wbsRow) { openRowWbsEditor(wbsRow); return; }
       items.forEach(function (d) {
         var p = {
           id: uid('p'), type: d.type, status: d.status, done: '未完成', name: d.name,
-          must: '□', owner: d.owner, founded: TODAY, started: TODAY, plan: d.plan,
+          must: '□', owner: d.owner, founded: TODAY, started: TODAY, plan: d.plan || null,
           actual: null, priority: d.priority, phase: '', note: d.note, isKey: !!d.isKey
         };
         revivePurgedName(d.name);
         D.pool.push(p);
         APP.poolAdded.push(cloneObj(p));
         if (d.isKey) ensureKey(p);
-        if (d.genWbs && p.plan) upsertWbs(p.name, +(d.months || (isShortType(d.type) ? 4 : 6)), p.plan);
       });
       appSave();
       closeModal();
