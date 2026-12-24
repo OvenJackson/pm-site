@@ -1281,9 +1281,10 @@
     if (!sel) return;
     var years = yearFilterYears();
     var compact = !!($('#sidebar') && $('#sidebar').classList.contains('collapsed'));
-    var html = '<option value="">全部</option>' + years.map(function (y) { return '<option value="' + y + '">' + y + (compact ? '' : ' 年') + '</option>'; }).join('');
+    var html = '<option value="">' + (compact ? 'Y' : '全部') + '</option>' + years.map(function (y) { return '<option value="' + y + '">' + y + (compact ? '' : ' 年') + '</option>'; }).join('');
     if (sel.innerHTML !== html) sel.innerHTML = html;
     sel.value = state.year || '';
+    sel.classList.toggle('is-all', !sel.value);
   }
 
   function wbsFor(name) {
@@ -1322,6 +1323,12 @@
       start: start, end: end, notDo: notDo,
       late: !notDo && done !== '已完成' && end && end < TODAY
     });
+  }
+  function phaseAllNotDo(ph) {
+    if (!ph) return false;
+    if (ph.notDo) return true;
+    var tasks = (ph.tasks || []).map(taskEff);
+    return tasks.length > 0 && tasks.every(function (t) { return t.notDo; });
   }
   function addWdForward(d, n) {
     var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()), c = 0;
@@ -3980,7 +3987,7 @@ function outOrderedBalls(arr, prog) {
         }).join('');
       }
       var planBlock = pRange ? '<span style="display:inline-flex;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;margin-left:8px;font-size:10.5px;color:#000;font-weight:400"><span>' + pRange + '</span>' + delayLines + '</span>' : '';
-      var closed = st.closed[ph.name] ? ' closed' : '';
+      var closed = (Object.prototype.hasOwnProperty.call(st.closed, ph.name) ? !!st.closed[ph.name] : phaseAllNotDo(ph)) ? ' closed' : '';
       h += '<div class="phase' + closed + '" data-phase="' + esc(ph.name) + '">';
       h += '<div class="phase-head" data-act="toggle-phase" data-phase="' + esc(ph.name) + '">';
       h += '<span class="ph-no">' + (pi + 1) + '</span><b>' + esc(ph.name) + '</b>' + planBlock;
@@ -5676,10 +5683,12 @@ function poolAddRowHtml() {
     if (!w) return '';
     var s = wbsStats(w);
     var dm = delayedTaskMap(w.name);
+    var visiblePhases = sortedPhases(w).filter(function (ph) { return !phaseAllNotDo(ph); });
+    if (!visiblePhases.length) return '';
     var h = '<div class="drawer-section"><div class="ds-title">WBS 进度</div>';
     h += '<div class="progress-line"><div class="bar"><i class="' + (s.late ? 'delay' : '') + '" style="width:' + s.pct + '%"></i></div><b>' + s.pct + '%</b><span class="faint" style="font-size:10.5px">' + s.done + '/' + s.total + ' 任务 · 延期 ' + s.late + '</span></div>';
     h += '<div class="timeline" style="margin-top:14px">';
-    sortedPhases(w).forEach(function (ph) {
+    visiblePhases.forEach(function (ph) {
       var tt = ph.tasks.map(taskEff);
       var dd = tt.filter(function (t) { return t.done === '已完成'; }).length;
       var lateN = tt.some(function (t) { return t.late; });
@@ -6863,8 +6872,9 @@ function poolAddRowHtml() {
           if (location.hash === '#/wbs') render(); else location.hash = '#/wbs';
         } else if (act === 'toggle-phase') {
           var ph = t.getAttribute('data-phase');
-          state.wbs.closed[ph] = !state.wbs.closed[ph];
           var el = t.closest('.phase');
+          var curClosed = el ? el.classList.contains('closed') : !!state.wbs.closed[ph];
+          state.wbs.closed[ph] = !curClosed;
           if (el) el.classList.toggle('closed', state.wbs.closed[ph]);
         }         else if (act === 'close-drawer') { closeDrawer(); }
         else if (act === 'goto-pool') { location.hash = '#/pool'; }
