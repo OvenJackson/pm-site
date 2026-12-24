@@ -1726,7 +1726,7 @@
     closeDrawer();
     document.title = VIEWS[id].title + ' · 产品项目管理';
     $$('.nav-item').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-nav') === id); });
-    $('#pageEyebrow').textContent = VIEWS[id].eyebrow;
+    $('#pageEyebrow').textContent = id === 'map' ? ('ANNUAL ROADMAP · ' + (state.year || 'ALL YEARS')) : VIEWS[id].eyebrow;
     $('#pageTitle').textContent = VIEWS[id].title;
     var view = $('#view');
     var railScroll = null;
@@ -7224,12 +7224,13 @@ function poolAddRowHtml() {
   
   function updateNav() {
     refreshYearFilter();
-    var c = counts();
-    $('#navCountPool').textContent = D.pool.length;
-    $('#navCountMap').textContent = D.keyProjects.length;
-    $('#navCountKey').textContent = c.keyActive.length;
-    $('#navCountOut').textContent = c.outDoing.length;
-    $('#navCountColor').textContent = c.colorDoing.length;
+    var all = D_ALL || D;
+    $('#navCountPool').textContent = all.pool.length;
+    $('#navCountMap').textContent = all.keyProjects.length;
+    $('#navCountKey').textContent = all.keyProjects.length;
+    var wbsCountEl = $('#navCountWbs'); if (wbsCountEl) wbsCountEl.textContent = all.wbs.length;
+    $('#navCountOut').textContent = all.outsourcing.length;
+    $('#navCountColor').textContent = all.colors.length;
     $('#navCountOverview').textContent = '';
     $('#snapshotDate').textContent = fmt(D.meta.snapshot);
     $('#snapshotSource').textContent = D.meta.source;
