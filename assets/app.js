@@ -3805,6 +3805,7 @@ function outOrderedBalls(arr, prog) {
     var st = state.wbs;
     var proj = D.wbs.filter(function (w) { return w.name === st.proj; })[0] || D.wbs[0];
     if (!proj) return '<div class="empty">暂无 WBS 数据</div>';
+    if (st.proj !== proj.name) st.proj = proj.name;
     var stat = wbsStats(proj);
     var meta = wbsProjectMeta(proj.name);
     var riskN = stat.tasks.filter(taskRisk).length;
@@ -3987,7 +3988,8 @@ function outOrderedBalls(arr, prog) {
         }).join('');
       }
       var planBlock = pRange ? '<span style="display:inline-flex;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;margin-left:8px;font-size:10.5px;color:#000;font-weight:400"><span>' + pRange + '</span>' + delayLines + '</span>' : '';
-      var closed = (Object.prototype.hasOwnProperty.call(st.closed, ph.name) ? !!st.closed[ph.name] : phaseAllNotDo(ph)) ? ' closed' : '';
+      var phaseKey = proj.name + '|' + ph.name;
+      var closed = (Object.prototype.hasOwnProperty.call(st.closed, phaseKey) ? !!st.closed[phaseKey] : phaseAllNotDo(ph)) ? ' closed' : '';
       h += '<div class="phase' + closed + '" data-phase="' + esc(ph.name) + '">';
       h += '<div class="phase-head" data-act="toggle-phase" data-phase="' + esc(ph.name) + '">';
       h += '<span class="ph-no">' + (pi + 1) + '</span><b>' + esc(ph.name) + '</b>' + planBlock;
@@ -6872,10 +6874,11 @@ function poolAddRowHtml() {
           if (location.hash === '#/wbs') render(); else location.hash = '#/wbs';
         } else if (act === 'toggle-phase') {
           var ph = t.getAttribute('data-phase');
+          var phaseKey = (state.wbs.proj || '') + '|' + ph;
           var el = t.closest('.phase');
-          var curClosed = el ? el.classList.contains('closed') : !!state.wbs.closed[ph];
-          state.wbs.closed[ph] = !curClosed;
-          if (el) el.classList.toggle('closed', state.wbs.closed[ph]);
+          var curClosed = el ? el.classList.contains('closed') : !!state.wbs.closed[phaseKey];
+          state.wbs.closed[phaseKey] = !curClosed;
+          if (el) el.classList.toggle('closed', state.wbs.closed[phaseKey]);
         }         else if (act === 'close-drawer') { closeDrawer(); }
         else if (act === 'goto-pool') { location.hash = '#/pool'; }
         else if (act === 'reset-filters') {
