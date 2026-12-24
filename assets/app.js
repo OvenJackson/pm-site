@@ -1280,7 +1280,8 @@
     var sel = $('#yearFilter');
     if (!sel) return;
     var years = yearFilterYears();
-    var html = '<option value="">全部</option>' + years.map(function (y) { return '<option value="' + y + '">' + y + ' 年</option>'; }).join('');
+    var compact = !!($('#sidebar') && $('#sidebar').classList.contains('collapsed'));
+    var html = '<option value="">全部</option>' + years.map(function (y) { return '<option value="' + y + '">' + y + (compact ? '' : ' 年') + '</option>'; }).join('');
     if (sel.innerHTML !== html) sel.innerHTML = html;
     sel.value = state.year || '';
   }
@@ -6764,11 +6765,41 @@ function poolAddRowHtml() {
       if (ev.target.closest && ev.target.closest('.msel')) return;
       $$('details.msel-details[open]').forEach(function (d) { d.removeAttribute('open'); });
     });
+    var pmSidebar = $('#sidebar'), pmApp = pmSidebar ? pmSidebar.parentNode : null;
+    var pmSidebarCollapsed = !!(pmSidebar && pmSidebar.classList.contains('collapsed'));
+    function setSidebarCollapsed(flag) {
+      pmSidebarCollapsed = !!flag;
+      if (pmSidebar) pmSidebar.classList.toggle('collapsed', pmSidebarCollapsed);
+      if (pmApp) pmApp.classList.toggle('sidebar-collapsed', pmSidebarCollapsed);
+      var tg = pmSidebar && pmSidebar.querySelector('[data-sidebar-toggle]');
+      if (tg) tg.setAttribute('aria-expanded', pmSidebarCollapsed ? 'false' : 'true');
+      refreshYearFilter();
+    }
     $$('.nav-item').forEach(function (b) {
+      var sp = b.querySelector('span');
+      if (sp) {
+        if (!b.getAttribute('data-label')) b.setAttribute('data-label', sp.textContent);
+        if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', sp.textContent);
+      }
       b.addEventListener('click', function () {
         location.hash = '#/' + this.getAttribute('data-nav');
       });
     });
+    if (pmSidebar) {
+      setSidebarCollapsed(pmSidebarCollapsed);
+      var pmToggle = pmSidebar.querySelector('[data-sidebar-toggle]');
+      if (pmToggle) pmToggle.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        setSidebarCollapsed(!pmSidebarCollapsed);
+      });
+      pmSidebar.addEventListener('click', function (ev) {
+        var t = ev.target;
+        if (!t || !t.closest) return;
+        if (t.closest('[data-sidebar-toggle]')) return;
+        if (t.closest('[data-nav], button, a, input, select, textarea, label, .snapshot, .nav-filter')) return;
+        setSidebarCollapsed(!pmSidebarCollapsed);
+      });
+    }
     document.addEventListener('pointermove', function (ev) {
       if (!mapDrag) return;
       var dx = ev.clientX - mapDrag.x, dy = ev.clientY - mapDrag.y;
