@@ -1416,19 +1416,44 @@
     if (!recs.length) return {};
     return buildDelayViews(flattenWbs(w).map(taskEff), recs);
   }
+  function enrichTaskStatus(t, views, meta) {
+    var c = Object.assign({}, t);
+    c._statusEnd = t.end;
+    c._statusStart = t.start;
+    c._statusLate = t.late;
+    c._views = views || [];
+    if (meta && hasTimeChangeOnly(meta)) {
+      var tv = null;
+      (views || []).forEach(function (v) {
+        if (changeTypeOfRec(v) === '时间变更' && v.end && (!tv || (+v.seq || 0) >= (+tv.seq || 0))) tv = v;
+      });
+      if (tv) {
+        c._statusEnd = tv.end;
+        c._statusStart = tv.start || t.start;
+        c._statusLate = !t.notDo && t.done !== '已完成' && tv.end < TODAY;
+      }
+    }
+    return c;
+  }
+  function taskLate(t) {
+    if (!t) return false;
+    return t._statusLate != null ? !!t._statusLate : !!t.late;
+  }
   function taskRisk(t) {
-    if (!t || t.done === '已完成' || t.notDo || !t.end) return false;
-    var d = diffDays(TODAY, t.end);
+    if (!t || t.done === '已完成' || t.notDo) return false;
+    var end = t._statusEnd || t.end;
+    if (!end) return false;
+    var d = diffDays(TODAY, end);
     return d != null && d >= 0 && d <= 7;
   }
   function taskStatus(t) {
     if (t.notDo) return { cls: 'gray', text: '不开展' };
-    if (t.late) return { cls: 'rust', text: '延期' };
+    if (taskLate(t)) return { cls: 'rust', text: '延期' };
     if (taskRisk(t)) return { cls: 'amber', text: '延期风险' };
     return { cls: 'teal', text: '正常' };
   }
   function statusSelectHtml(t, attr) {
-    var stVal = t.notDo ? 'notdo' : t.late ? 'delay' : taskRisk(t) ? 'risk' : 'normal';
+    var stVal = t.notDo ? 'notdo' : taskLate(t) ? 'delay' : taskRisk(t) ? 'risk' : 'normal';
     var opts = [['normal', '正常'], ['notdo', '不开展'], ['delay', '延期'], ['risk', '延期风险']].map(function (o) {
       var dis = o[0] === 'delay' || o[0] === 'risk';
       return '<option value="' + o[0] + '"' + (dis ? ' disabled' : '') + (stVal === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -1454,12 +1479,17 @@
   }
 
   function wbsStats(proj) {
-    var tasks = flattenWbs(proj).map(taskEff);
+    var meta = wbsProjectMeta(proj.name);
+    var delayMap = meta && plannedChangeRecs(meta).length ? delayedTaskMap(proj.name) : {};
+    var tasks = flattenWbs(proj).map(function (raw) {
+      var t = taskEff(raw);
+      return enrichTaskStatus(t, delayMap[t.taskKey] || [], meta);
+    });
     var active = tasks.filter(function (t) { return !t.notDo; });
     var done = active.filter(function (t) { return t.done === '已完成'; }).length;
-    var late = active.filter(function (t) { return t.late; }).length;
+    var late = active.filter(taskLate).length;
     var next = active.filter(function (t) { return t.done !== '已完成'; })
-      .sort(function (a, b) { return String(a.start || '').localeCompare(String(b.start || '')); })[0] || null;
+      .sort(function (a, b) { return String(a._statusStart || a.start || '').localeCompare(String(b._statusStart || b.start || '')); })[0] || null;
     return { total: active.length, done: done, late: late, pct: pct(done, active.length), next: next, tasks: tasks };
   }
 
@@ -1691,6 +1721,26 @@
     return (views || []).map(function (v) {
       return '<' + tagName + ' class="' + cls + '">第' + esc(v.seq) + '次变更-' + esc(v.type || '延期') + '-' + fmt(v.start) + '➡' + fmt(v.end) + '</' + tagName + '>';
     }).join('');
+  }
+  function sortedTaskViews(views) {
+    return (views || []).filter(function (v) { return !!(v && v.end); }).slice().sort(function (a, b) { return (+a.seq || 0) - (+b.seq || 0); });
+  }
+  function latestTaskView(views) {
+    var list = sortedTaskViews(views);
+    return list.length ? list[list.length - 1] : null;
+  }
+  function taskEndChangeRows(t, views) {
+    var prev = (t && (t.end || t.start)) || '';
+    return sortedTaskViews(views).map(function (v) {
+      var row = { seq: v.seq, type: v.type || '延期', from: prev, to: v.end };
+      prev = v.end;
+      return row;
+    });
+  }
+  function taskEndChangeLines(t, views) {
+    return taskEndChangeRows(t, views).map(function (row) {
+      return '第' + row.seq + '次变更-' + row.type + '-' + fmt(row.from) + '➡' + fmt(row.to);
+    }).join(' / ');
   }
   function changeDaysLines(views) {
     return (views || []).map(function (v) {
@@ -2329,6 +2379,12 @@ function renderMonthlyWbsProgressPanel() {
       return String(displayPlanOf(a) || '').localeCompare(String(displayPlanOf(b) || ''));
     });
 
+    var overviewNextHtml = function (st) {
+      if (!st || !st.next) return '';
+      var nv = latestTaskView(st.next._views || []);
+      return '<span class="mr-next"><i>下一任务</i>' + esc(st.next.name) + ' · ' + fmt(st.next.end || st.next.start) +
+        (nv ? ' · <span class="delay-next">变更：' + fmt(nv.end) + '</span>' : '') + '</span>';
+    };
     var keyProgressRow = function (k, i) {
       var w = wbsFor(k.name);
       var st = w ? wbsStats(w) : null;
@@ -2341,7 +2397,7 @@ function renderMonthlyWbsProgressPanel() {
       row += '<div class="mr-main"><div class="mr-name">' + esc(k.name) + typeTag(k.type) + personTag(k.owner) +
         (k.priority ? tag(k.priority, k.priority === 'P0' ? 'rust' : k.priority === 'P1' ? 'amber' : 'gray') : '') + '</div>';
       row += '<div class="mr-sub"><span class="mr-sub-base">' + (st ? 'WBS ' + st.pct + '% · ' + st.done + '/' + st.total + ' 任务' : esc(k.phase || '未建立 WBS')) + '</span>' +
-        (st && st.next ? '<span class="mr-next"><i>下一任务</i>' + esc(st.next.name) + ' · ' + fmt(st.next.start) + '</span>' : '') + '</div>';
+        overviewNextHtml(st) + '</div>';
       if (st) {
         row += '<div class="kc-prog" style="margin-top:7px"><div class="bar thin"><i class="' + (st.late ? 'delay' : '') + '" style="width:' + st.pct + '%"></i></div><b style="font-size:10px;color:var(--faint)">' + st.pct + '%</b></div>';
       }
@@ -2511,16 +2567,18 @@ function renderMonthlyWbsProgressPanel() {
       var meta = wbsProjectMeta(w.name);
       var dm = wbsDelayCache[w.name] || (wbsDelayCache[w.name] = w ? delayedTaskMap(w.name) : {});
       flattenWbs(w).map(taskEff).forEach(function (t) {
-        if (t.done === '已完成' || !t.end || !t.milestone) return;
-        var d = diffDays(TODAY, t.end);
-        if (!t.late && !(d != null && d >= 0 && d <= 7)) return;
+        var dviews = dm[t.taskKey] || [];
+        var et = enrichTaskStatus(t, dviews, meta);
+        if (et.done === '已完成' || !et._statusEnd || !et.milestone) return;
+        var d = diffDays(TODAY, et._statusEnd);
+        if (!taskLate(et) && !(d != null && d >= 0 && d <= 7)) return;
         risks.push({
           kind: 'WBS', name: w.name, sub: t.name + ' · ' + t.phase,
           task: t.name, phase: t.phase,
           days: d == null ? -1 : d, plan: t.end,
           type: meta ? meta.type : '', owner: meta ? meta.owner : '',
           priority: w.priority || (meta ? meta.priority : ''),
-          status: '延期', done: t.done, delayViews: dm[t.taskKey] || [],
+          status: '延期', done: t.done, delayViews: dviews,
           act: 'goto-wbs', id: w.name
         });
       });
@@ -3306,8 +3364,9 @@ function renderMonthlyWbsProgressPanel() {
       h += '</div></div>';
       h += '<div class="kc-prog"><div class="bar thin"><i class="' + (ws && ws.late ? 'delay' : ws && ws.tasks.filter(taskRisk).length ? 'risk' : '') + '" style="width:' + (ws ? ws.pct : 0) + '%"></i></div><b>' + (ws ? ws.pct + '%' : '—') + '</b></div>';
       if (ws && ws.next) {
-        var nextChange = latestChangeRecOf(k);
-        h += '<div class="kc-note"><span class="mr-next">下一任务：' + esc(ws.next.name) + ' · 计划完成 ' + fmt(ws.next.end || ws.next.start) + (nextChange ? ' <span class="delay-next">· 第' + esc(nextChange.seq) + '次变更-' + esc(changeTypeOfRec(nextChange)) + '-' + fmt(nextChange.plan) + '</span>' : '') + '</span></div>';
+        var nextViews = ws.next._views || [];
+        var nextChangeText = taskEndChangeLines(ws.next, nextViews);
+        h += '<div class="kc-note"><span class="mr-next">下一任务：' + esc(ws.next.name) + ' · 计划完成 ' + fmt(ws.next.end || ws.next.start) + (nextChangeText ? ' · <span class="delay-next">' + esc(nextChangeText) + '</span>' : '') + '</span></div>';
       }
       h += '</div>';
       h += '<div class="kc-right">';
@@ -4002,10 +4061,11 @@ function outOrderedBalls(arr, prog) {
     var h = '<div class="panel-body">';
     h += '<div class="table-scroll"><table class="tbl task-tbl"><thead><tr><th style="width:96px">产品/项目</th><th style="width:52px">序号</th><th>任务</th><th style="width:120px">责任部门</th><th style="width:54px">工时</th><th style="width:168px">计划时间</th><th style="width:112px">实际完成</th><th style="width:104px">状态</th><th style="width:82px">完成情况</th></tr></thead><tbody>';
     rows.forEach(function (r) {
-      var t = r.t, isDone = t.done === '已完成', stt = taskStatus(t);
       var dm = dmCache[r.w.name] || (dmCache[r.w.name] = delayedTaskMap(r.w.name));
-      var dviews = dm[t.taskKey] || [];
-      h += '<tr class="' + (t.notDo ? 'notdo' : t.late ? 'overdue' : taskRisk(t) ? 'risk' : '') + '" data-act="goto-wbs" data-id="' + esc(r.w.name) + '">';
+      var dviews = dm[r.t.taskKey] || [];
+      var t = enrichTaskStatus(r.t, dviews, wbsProjectMeta(r.w.name));
+      var isDone = t.done === '已完成', stt = taskStatus(t);
+      h += '<tr class="' + (t.notDo ? 'notdo' : taskLate(t) ? 'overdue' : taskRisk(t) ? 'risk' : '') + '" data-act="goto-wbs" data-id="' + esc(r.w.name) + '">';
       h += '<td class="name" style="white-space:normal;word-break:break-all">' + (isKeyWbsName(r.w.name) ? '⭐' : '') + esc(r.w.name) + '</td>';
       h += '<td class="num faint">' + esc(t.seq) + '</td>';
       h += '<td class="t-name"><small>' + esc(r.ph.name) + '</small>' + (t.milestone ? '<span class="ms">★</span>' : '') + esc(t.name) + (t.output ? '<small>' + esc(t.output) + '</small>' : '') + '</td>';
@@ -4023,29 +4083,31 @@ function outOrderedBalls(arr, prog) {
   }
 
   function filterWbsTasks(tasks, only) {
-    if (only === 'month') return tasks.filter(function (t) { return monthKeyOf(t.end || t.month) === currentMonthKey(); });
+    if (only === 'month') return tasks.filter(function (t) { return monthKeyOf(t._statusEnd || t.end || t.month) === currentMonthKey(); });
     if (only === 'open') return tasks.filter(function (t) { return t.done !== '已完成'; });
     if (only === 'risk') return tasks.filter(function (t) { return taskRisk(t); });
-    if (only === 'late') return tasks.filter(function (t) { return t.late; });
+    if (only === 'late') return tasks.filter(function (t) { return taskLate(t); });
     return tasks;
   }
 
   function renderTaskList(proj, st) {
     var h = '';
     var delayMap = delayedTaskMap(proj.name);
+    var meta = wbsProjectMeta(proj.name);
     sortedPhases(proj).forEach(function (ph, pi) {
-      var tasks = filterWbsTasks(ph.tasks.map(taskEff), st.only || 'all');
+      var allPhaseBase = ph.tasks.map(taskEff);
+      var allPhaseTasks = allPhaseBase.map(function (t) { return enrichTaskStatus(t, delayMap[t.taskKey] || [], meta); });
+      var tasks = filterWbsTasks(allPhaseTasks, st.only || 'all');
       if (!tasks.length) return;
       var activeTasks = tasks.filter(function (t) { return !t.notDo; });
       var done = activeTasks.filter(function (t) { return t.done === '已完成'; }).length;
-      var late = activeTasks.filter(function (t) { return t.late; }).length;
+      var late = activeTasks.filter(taskLate).length;
       var risky = activeTasks.filter(taskRisk).length;
-      var allPhaseTasks = ph.tasks.map(taskEff);
-      var pStarts = allPhaseTasks.map(function (t) { return t.start; }).filter(Boolean).sort();
-      var pEnds = allPhaseTasks.map(function (t) { return t.end; }).filter(Boolean).sort();
+      var pStarts = allPhaseBase.map(function (t) { return t.start; }).filter(Boolean).sort();
+      var pEnds = allPhaseBase.map(function (t) { return t.end; }).filter(Boolean).sort();
       var pRange = (pStarts.length && pEnds.length) ? fmt(pStarts[0]) + ' → ' + fmt(pEnds[pEnds.length - 1]) : '';
       var phaseDelayMap = {};
-      allPhaseTasks.forEach(function (t) {
+      allPhaseBase.forEach(function (t) {
         (delayMap[t.taskKey] || []).forEach(function (v) {
           var key = String(v.seq);
           if (!phaseDelayMap[key]) phaseDelayMap[key] = { seq: v.seq, start: v.start, end: v.end, type: v.type || '延期' };
@@ -4077,7 +4139,7 @@ function outOrderedBalls(arr, prog) {
         var isDone = t.done === '已完成';
         var stt = taskStatus(t);
         var dviews = delayMap[t.taskKey] || [];
-        h += '<tr class="' + (t.notDo ? 'notdo' : t.late ? 'overdue' : taskRisk(t) ? 'risk' : '') + '">';
+        h += '<tr class="' + (t.notDo ? 'notdo' : taskLate(t) ? 'overdue' : taskRisk(t) ? 'risk' : '') + '">';
         h += '<td class="num faint">' + esc(t.seq) + '</td>';
         h += '<td class="t-name">' + (t.milestone ? '<span class="ms">★</span>' : '') + esc(t.name) + (t.output ? '<small>' + esc(t.output) + (t.note ? ' · ' + esc(t.note) : '') + '</small>' : (t.note ? '<small>' + esc(t.note) + '</small>' : '')) + '</td>';
         h += '<td class="muted" style="font-size:10.5px">' + esc(t.dept) + '</td>';
@@ -4118,15 +4180,17 @@ function outOrderedBalls(arr, prog) {
     var todayLeft = null;
     if (iso(min) <= TODAY && TODAY <= iso(max)) todayLeft = diffDays(iso(min), TODAY) / total * 100;
 
+    var gMeta = wbsProjectMeta(proj.name);
     sortedPhases(proj).forEach(function (ph, pi) {
-      var rows = filterWbsTasks(ph.tasks.map(taskEff), only || 'all');
+      var gAllBase = ph.tasks.map(taskEff);
+      var gAll = gAllBase.map(function (t) { return enrichTaskStatus(t, delayMap[t.taskKey] || [], gMeta); });
+      var rows = filterWbsTasks(gAll, only || 'all');
       if (!rows.length) return;
-      var gAll = ph.tasks.map(taskEff);
-      var gs = gAll.map(function (t) { return t.start; }).filter(Boolean).sort();
-      var ge = gAll.map(function (t) { return t.end; }).filter(Boolean).sort();
+      var gs = gAllBase.map(function (t) { return t.start; }).filter(Boolean).sort();
+      var ge = gAllBase.map(function (t) { return t.end; }).filter(Boolean).sort();
       var gRange = (gs.length && ge.length) ? fmt(gs[0]) + ' → ' + fmt(ge[ge.length - 1]) : '';
       var gDelayMap = {};
-      gAll.forEach(function (t) {
+      gAllBase.forEach(function (t) {
         (delayMap[t.taskKey] || []).forEach(function (v) {
           var key = String(v.seq);
           if (!gDelayMap[key]) gDelayMap[key] = { seq: v.seq, start: v.start, end: v.end, type: v.type || '延期' };
@@ -4159,7 +4223,7 @@ function outOrderedBalls(arr, prog) {
         if (t.start && t.end) {
           var l = diffDays(iso(min), t.start) / total * 100;
           var w = (diffDays(t.start, t.end) + 1) / total * 100;
-          var cls = t.done === '已完成' ? 'done' : t.late ? 'late' : taskRisk(t) ? 'risk' : 'now';
+          var cls = t.done === '已完成' ? 'done' : taskLate(t) ? 'late' : taskRisk(t) ? 'risk' : 'now';
           h += '<div class="gantt-bar ' + cls + '" style="left:' + l + '%;width:' + clamp(w, 0.6, 100) + '%" title="' + esc(t.name + ' ' + fmt(t.start) + ' → ' + fmt(t.end) + gdTitle) + '"><span>' + (t.days != null ? t.days + 'd' : '') + '</span></div>';
         }
         h += '</div></div>';
