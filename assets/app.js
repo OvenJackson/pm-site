@@ -1382,7 +1382,7 @@
         var days = Math.max(1, newDays[i]);
         var endDate = addWdForward(cursor, days - 1);
         if (!map[t.taskKey]) map[t.taskKey] = [];
-        map[t.taskKey].push({ seq: rec.seq, start: iso(cursor), end: iso(endDate), days: days });
+        map[t.taskKey].push({ seq: rec.seq, type: changeTypeOfRec(rec), start: iso(cursor), end: iso(endDate), days: days });
         cursor = nextWd(endDate);
       });
       var lastTask = subset[subset.length - 1];
@@ -1512,29 +1512,34 @@
     if (p.status === '取消') return 'cancel';
     if (p.status === '暂停') return 'paused';
     if (p.status === '未开展') return 'planned';
-    if (p.status === '延期') return 'delay';
-    if (p.status === '延期风险') return 'delay';
-    if (p.plan && p.plan < TODAY) return 'delay';
+    if (!hasTimeChangeOnly(p)) {
+      if (p.status === '延期') return 'delay';
+      if (p.status === '延期风险') return 'delay';
+    }
+    var eff = effectivePlanOf(p);
+    if (eff && eff < TODAY) return 'delay';
     var d = leftDays(p);
     if (d != null && d >= 0 && d <= 7) return 'delay';
     return 'active';
   }
   function displayStatus(p) {
-    var dn = delayRecordsOf(p).length;
-    if (dn > 0 && p.status !== '取消') return { key: 'delay', cls: 'delay', text: dn > 1 ? dn + '次延期' : '延期' };
+    var delayN = delayChangeCountOf(p);
+    if (delayN > 0 && p.status !== '取消') return { key: 'delay', cls: 'delay', text: delayN > 1 ? delayN + '次延期' : '延期' };
     var s = poolState(p);
     if (s === 'done') {
-      var lateDone = !!(p.actual && p.plan && p.actual > p.plan);
+      var eff = effectivePlanOf(p);
+      var lateDone = !!(p.actual && eff && p.actual > eff);
       if (lateDone) {
-        var dn = delayRecordsOf(p).length;
-        return { key: 'delay', cls: 'delay', text: dn > 1 ? dn + '次延期' : '延期' };
+        var n = delayN || 1;
+        return { key: 'delay', cls: 'delay', text: n > 1 ? n + '次延期' : '延期' };
       }
       return { key: 'active', cls: 'active', text: '正常' };
     }
     if (s === 'delay') {
       var d = leftDays(p);
-      if (p.status === '延期风险') return { key: 'risk', cls: 'risk', text: '延期风险' };
+      if (p.status === '延期风险' && !hasTimeChangeOnly(p)) return { key: 'risk', cls: 'risk', text: '延期风险' };
       if (p.status !== '延期' && d != null && d >= 0 && d <= 7) return { key: 'risk', cls: 'risk', text: '延期风险' };
+      if (hasTimeChangeOnly(p) && d != null && d >= 0 && d <= 7) return { key: 'risk', cls: 'risk', text: '延期风险' };
       return { key: 'delay', cls: 'delay', text: '延期' };
     }
     if (s === 'paused') return { key: 'paused', cls: 'paused', text: '暂停' };
@@ -1547,15 +1552,17 @@
     var dc = delayStatusChip(p);
     if (dc) return dc;
     var s = poolState(p);
-    if (s === 'delay' && p.status !== '延期') {
+    var timeOnly = hasTimeChangeOnly(p);
+    if (s === 'delay' && (p.status !== '延期' || timeOnly)) {
       var d = leftDays(p);
-      if (p.status === '延期风险' || (d != null && d >= 0 && d <= 7)) return chip('risk', '延期风险');
+      if ((p.status === '延期风险' && !timeOnly) || (d != null && d >= 0 && d <= 7)) return chip('risk', '延期风险');
       return chip('delay', '延期');
     }
     if (s === 'done') {
-      var late = !!(p.actual && p.plan && p.actual > p.plan);
+      var eff = effectivePlanOf(p);
+      var late = !!(p.actual && eff && p.actual > eff);
       if (late) {
-        var n = delayRecordsOf(p).length;
+        var n = delayChangeCountOf(p) || 1;
         return chip('delay', n > 1 ? n + '次延期' : '延期');
       }
       return chip('done');
@@ -1565,8 +1572,9 @@
   function keyRiskInfo(k) {
     if (k.done === '已完成' || k.status === '取消') return null;
     var d = leftDays(k);
-    if (k.status === '延期' || (d != null && d < 0)) return { kind: 'delay', days: d };
-    if (k.status === '延期风险' || (d != null && d >= 0 && d <= 7)) return { kind: 'window', days: d };
+    var timeOnly = hasTimeChangeOnly(k);
+    if (delayChangeCountOf(k) > 0 || (!timeOnly && k.status === '延期') || (d != null && d < 0)) return { kind: 'delay', days: d };
+    if ((!timeOnly && k.status === '延期风险') || (d != null && d >= 0 && d <= 7)) return { kind: 'window', days: d };
     return null;
   }
   function personTag(name) {
@@ -1592,8 +1600,9 @@
     return '<span class="type-tag ' + cls + '">' + esc(type) + '</span>';
   }
   function leftDays(p) {
-    if (!p.plan) return null;
-    return diffDays(TODAY, p.plan);
+    var plan = displayPlanOf(p);
+    if (!plan) return null;
+    return diffDays(TODAY, plan);
   }
   function leftHTML(p) {
     if (p.done === '已完成') {
@@ -1613,41 +1622,100 @@
     if (mapped) return mapped;
     return p.delayRecords || [];
   }
+  function changeTypeOfRec(r) {
+    return r && r.type === '时间变更' ? '时间变更' : '延期';
+  }
+  function plannedChangeRecs(p) {
+    return delayRecordsOf(p).filter(function (r) { return !!(r && r.plan); });
+  }
+  function delayChangeCountOf(p) {
+    return plannedChangeRecs(p).filter(function (r) { return changeTypeOfRec(r) === '延期'; }).length;
+  }
+  function hasTimeChangeOnly(p) {
+    var recs = plannedChangeRecs(p);
+    return recs.length > 0 && delayChangeCountOf(p) === 0;
+  }
+  function latestChangeRecOf(p) {
+    var recs = plannedChangeRecs(p), last = null;
+    recs.forEach(function (r) { if (!last || (+r.seq || 0) >= (+last.seq || 0)) last = r; });
+    return last;
+  }
+  function effectivePlanOf(p) {
+    var last = latestChangeRecOf(p);
+    return (last && last.plan) || (p && p.plan) || null;
+  }
+  function latestTimeChangeRecOf(p) {
+    var recs = plannedChangeRecs(p), last = null;
+    recs.forEach(function (r) { if (changeTypeOfRec(r) === '时间变更' && (!last || (+r.seq || 0) >= (+last.seq || 0))) last = r; });
+    return last;
+  }
+  function displayPlanOf(p) {
+    var last = latestTimeChangeRecOf(p);
+    return (last && last.plan) || (p && p.plan) || null;
+  }
   function lastDelayPlanOf(p) {
-    var recs = delayRecordsOf(p), last = null;
+    var recs = plannedChangeRecs(p), last = null;
     recs.forEach(function (r) {
-      if (r && r.plan && (!last || (+r.seq || 0) > (+last.seq || 0))) last = r;
+      if (!last || (+r.seq || 0) > (+last.seq || 0)) last = r;
     });
     return last ? last.plan : null;
   }
-  function delayPlanLinesFromList(list) {
-    return (list || []).map(function (r) {
-      return '<span class="delay-plan-line">' + esc(r.seq) + '次延期：计划完成 ' + (r.plan ? fmt(r.plan) : '未设置') + '</span>';
+  function planChangeRows(p) {
+    var recs = plannedChangeRecs(p).slice().sort(function (a, b) { return (+a.seq || 0) - (+b.seq || 0); });
+    var prev = (p && p.plan) || '';
+    return recs.map(function (r) {
+      var row = { seq: r.seq, type: changeTypeOfRec(r), from: prev, to: r.plan };
+      prev = r.plan;
+      return row;
+    });
+  }
+  function changeLineText(row) {
+    return '第' + row.seq + '次变更-' + row.type + '-' + (row.from ? fmt(row.from) : '—') + '➡' + fmt(row.to);
+  }
+  function delayPlanLinesFromList(list, basePlan) {
+    var recs = (list || []).filter(function (r) { return !!(r && r.plan); }).slice().sort(function (a, b) { return (+a.seq || 0) - (+b.seq || 0); });
+    var prev = basePlan || '';
+    return recs.map(function (r) {
+      var row = { seq: r.seq, type: changeTypeOfRec(r), from: prev, to: r.plan };
+      prev = r.plan;
+      return '<span class="delay-plan-line">' + esc(changeLineText(row)) + '</span>';
     }).join('');
   }
   function delayPlanLines(p) {
-    return delayPlanLinesFromList(delayRecordsOf(p));
+    return planChangeRows(p).map(function (row) {
+      return '<span class="delay-plan-line">' + esc(changeLineText(row)) + '</span>';
+    }).join('');
   }
   function taskDelayPlanLines(views, tagName, cls) {
     tagName = tagName || 'span'; cls = cls || 'delay-plan-line';
     return (views || []).map(function (v) {
-      return '<' + tagName + ' class="' + cls + '">' + esc(v.seq) + '次延期：计划完成 ' + fmt(v.end) + '</' + tagName + '>';
+      return '<' + tagName + ' class="' + cls + '">第' + esc(v.seq) + '次变更-' + esc(v.type || '延期') + '-' + fmt(v.start) + '➡' + fmt(v.end) + '</' + tagName + '>';
     }).join('');
   }
+  function changeDaysLines(views) {
+    return (views || []).map(function (v) {
+      return '<small class="delay-sub">第' + esc(v.seq) + '次变更-' + esc(v.type || '延期') + '：' + v.days + ' 天</small>';
+    }).join('');
+  }
+  function wbsPlanTimeHtml(t, views) {
+    var orig = fmt(t.start) + '<span class="faint"> → </span>' + fmt(t.end);
+    if (views && views.length) orig = '<span class="plan-strike">' + orig + '</span>';
+    return orig + taskDelayPlanLines(views, 'small', 'delay-sub');
+  }
   function delayBadge(p) {
-    var recs = delayRecordsOf(p);
+    var recs = plannedChangeRecs(p);
     if (!recs.length) return '';
-    var tip = recs.length + '次延期\n' + recs.map(function (r) { return r.seq + '次延期：' + (r.plan ? fmt(r.plan) : '未设置'); }).join('\n');
+    var tip = recs.length + '次变更\n' + recs.map(function (r) { return '第' + r.seq + '次变更-' + changeTypeOfRec(r) + '-' + fmt(r.plan); }).join('\n');
     return '<span class="delay-badge" title="' + esc(tip) + '">!</span>';
   }
   function delayName(name, p) {
-    var has = delayRecordsOf(p).length > 0;
+    var has = plannedChangeRecs(p).length > 0;
     return '<span class="delay-name' + (has ? ' has-delay' : '') + '">' + esc(name) + delayBadge(p) + '</span>';
   }
   function delayTag(p) {
-    var n = delayRecordsOf(p).length;
+    var n = plannedChangeRecs(p).length;
     if (!n) return '';
-    return '<span class="tag delta">' + n + '次延期</span>';
+    return '<span class="tag delta">' + n + '次变更</span>';
   }
   function delayChipByCount(n, label) {
     n = Math.max(1, +(n || 1));
@@ -1657,19 +1725,18 @@
     return '<span class="chip delay-depth" style="background:hsl(357 72% ' + light + '%);color:' + fg + ';border-color:' + border + '">' + esc(label) + '</span>';
   }
   function delayStatusChip(p) {
-    var n = delayRecordsOf(p).length;
+    var n = delayChangeCountOf(p);
     if (!n || p.status === '取消') return '';
     var label = n === 1 ? '延期' : n + '次延期';
     return delayChipByCount(n, label);
   }
   function delayEditButton(p) {
     if (!p) return '';
-    var k = displayStatus(p).key;
-    if (k !== 'delay' && k !== 'risk') return '';
-    return '<div class="delay-field"><span>延期管理</span><button type="button" class="btn delay-btn" data-delay-open>延期</button></div>';
+    return '<div class="delay-field"><span>变更管理</span><button type="button" class="btn delay-btn" data-delay-open>变更</button></div>';
   }
   function planRange(p) {
-    return '<span class="plan-main">' + (p.plan ? fmt(p.plan) : '—') + '</span>' + delayPlanLines(p);
+    var eff = displayPlanOf(p);
+    return '<span class="plan-main">' + (eff ? fmt(eff) : '—') + '</span>' + delayPlanLines(p);
   }
 
   /* ---------------- 汇总数字 ---------------- */
@@ -1826,9 +1893,8 @@
           });
         });
       } else {
-        var recs = delayRecordsOf(k);
-        var lastRec = recs.length ? recs[recs.length - 1] : null;
-        var date = lastRec && lastRec.plan ? lastRec.plan : k.plan;
+        var lastRec = latestChangeRecOf(k);
+        var date = lastRec ? lastRec.plan : k.plan;
         if (date && state.year && date.slice(0, 4) !== String(state.year)) date = null;
         if (date && date.slice(0, 7) === mk) {
           (entries[date] = entries[date] || []).push({
@@ -1861,7 +1927,7 @@
         var k = e.k;
         h += '<tr>';
         h += '<td class="name">' + esc(k.name) + ' ' + displayStatusChip(k) + '</td><td class="num faint">—</td><td class="t-name">项目节点</td><td class="muted">' + esc(k.owner || '—') + '</td><td class="num">—</td>';
-        h += '<td class="num" style="font-size:10.5px">' + fmt(k.plan) + '</td><td class="num faint">' + fmt(k.actual) + '</td><td>' + displayStatusChip(k) + '</td><td>' + doneTag(k.done) + '</td></tr>';
+        h += '<td class="num" style="font-size:10.5px">' + fmt(effectivePlanOf(k)) + '</td><td class="num faint">' + fmt(k.actual) + '</td><td>' + displayStatusChip(k) + '</td><td>' + doneTag(k.done) + '</td></tr>';
       } else {
         var t = e.t;
         var planStart = e.view ? e.view.start : t.start;
@@ -1869,7 +1935,7 @@
         var days = e.view ? e.view.days : t.days;
         var isDone = t.done === '已完成';
         h += '<tr>';
-        h += '<td class="name">' + esc(e.k.name) + ' ' + displayStatusChip(e.k) + '</td><td class="num faint">' + esc(t.seq) + '</td><td class="t-name">' + (t.milestone ? '⭐ ' : '') + esc(t.name) + (e.view ? ' ' + delayChipByCount((delayRecordsOf(e.k).length || e.view.seq), e.view.seq + '次延期') : '') + '</td>';
+        h += '<td class="name">' + esc(e.k.name) + ' ' + displayStatusChip(e.k) + '</td><td class="num faint">' + esc(t.seq) + '</td><td class="t-name">' + (t.milestone ? '⭐ ' : '') + esc(t.name) + (e.view ? ' ' + delayChipByCount((e.view.seq || 1), '第' + e.view.seq + '次变更-' + changeTypeOfRec(e.view)) : '') + '</td>';
         h += '<td class="muted" style="font-size:10.5px">' + esc(t.dept || '—') + '</td><td class="num">' + (days == null ? '—' : days) + '</td>';
         h += '<td class="num" style="font-size:10.5px">' + fmt(planStart) + '<span class="faint"> → </span>' + fmt(planEnd) + '</td>';
         h += '<td><input class="date-in" type="date" value="' + esc(t.actual || '') + '" data-wbsactual="' + esc(t.taskKey) + '" title="点击选择实际完成日期"></td>';
@@ -1963,7 +2029,7 @@ function renderOverviewCalendar() {
       var weekend = (i % 7) >= 5;
       h += '<div class="cal-cell' + (ds === TODAY ? ' today' : '') + (weekend ? ' weekend' : '') + '" data-caldate="' + esc(ds) + '"><div class="cal-day"><b>' + day + '</b>' + (list.length ? '<em>' + list.length + '</em>' : '') + '</div><div class="cal-items">';
       list.slice(0, 2).forEach(function (it) {
-        h += '<button type="button" class="cal-entry ' + it.cls + (it.done ? ' has-check' : '') + '" title="' + esc(it.name + ' · ' + it.label + (it.delayed ? ' · 延期计划' : '')) + '"><span class="ce-project">' + (it.done ? '<i class="ce-check">✓</i>' : '') + esc(it.name) + '</span><span class="ce-task">' + esc(it.label) + '</span></button>';
+        h += '<button type="button" class="cal-entry ' + it.cls + (it.done ? ' has-check' : '') + '" title="' + esc(it.name + ' · ' + it.label + (it.delayed ? ' · 变更计划' : '')) + '"><span class="ce-project">' + (it.done ? '<i class="ce-check">✓</i>' : '') + esc(it.name) + '</span><span class="ce-task">' + esc(it.label) + '</span></button>';
       });
       if (list.length > 2) h += '<span class="cal-more">+' + (list.length - 2) + ' 项 · 点击查看全部</span>';
       h += '</div></div>';
@@ -1981,12 +2047,8 @@ function renderOverviewCalendar() {
     var focus = [months[idx - 1], months[idx], months[idx + 1]].filter(Boolean);
     var focusH = '';
     focus.forEach(function (m) {
-      var items = projects.filter(function (k) { return monthKeyOf(k.plan) === m.key; }).map(function (k) {
-        return { k: k, clone: false };
-      });
-      projects.forEach(function (k) {
-        var di = mapDelayInfo(k);
-        if (di && monthKeyOf(di.plan) === m.key) items.push({ k: k, clone: true, count: di.count, plan: di.plan });
+      var items = projects.filter(function (k) { return monthKeyOf(effectivePlanOf(k)) === m.key; }).map(function (k) {
+        return { k: k };
       });
       focusH += '<div class="ovm-month"><b>' + m.label + '</b>';
       if (!items.length) focusH += '<span class="faint" style="font-size:10px">无项目</span>';
@@ -1999,11 +2061,7 @@ function renderOverviewCalendar() {
         Object.keys(groups).forEach(function (t) {
           focusH += '<div class="ovm-type"><span class="ovm-type-tag">' + esc(t) + '</span><div class="ovm-chips">' + groups[t].map(function (it) {
             var k = it.k;
-            if (it.clone) {
-              var ctip = k.name + ' · 延期分身\n延期 ' + it.count + ' 次\n延期后计划完成 ' + fmt(it.plan);
-              return '<span class="ovm-chip delay-clone" title="' + esc(ctip) + '">' + esc(k.name) + '<span class="map-clone-badge">' + (it.count > 99 ? '99+' : it.count) + '</span></span>';
-            }
-            return '<span class="ovm-chip ' + mapKeyState(k) + '" title="' + esc(k.name + ' · ' + fmt(k.plan)) + '">' + esc((k.done === '已完成' ? '✓ ' : '') + k.name) + '</span>';
+            return '<span class="ovm-chip ' + mapKeyState(k) + '" title="' + esc(k.name + ' · ' + fmt(effectivePlanOf(k))) + '">' + esc((k.done === '已完成' ? '✓ ' : '') + k.name) + '</span>';
           }).join('') + '</div></div>';
         });
       }
@@ -2022,10 +2080,10 @@ function renderOverviewCalendar() {
     var chartMonths = state.year ? months.slice() : months.filter(function (m) { return m.key <= nextKey; });
     if (!chartMonths.length) chartMonths = months;
     var data = chartMonths.map(function (m) {
-      var planned = projects.filter(function (k) { return monthKeyOf(k.plan) === m.key; });
+      var planned = projects.filter(function (k) { return monthKeyOf(effectivePlanOf(k)) === m.key; });
       var done = planned.filter(function (k) { return k.done === '已完成'; }).length;
       var actual = done;
-      var onTimeItems = planned.filter(function (k) { return k.done === '已完成' && k.actual && k.plan && k.actual <= k.plan; });
+      var onTimeItems = planned.filter(function (k) { var ep = effectivePlanOf(k); return k.done === '已完成' && k.actual && ep && k.actual <= ep; });
       var onTime = onTimeItems.length;
       return { key: m.key, label: m.label, planned: planned.length, done: done, actual: actual, onTime: onTime, rate: planned.length ? Math.round(done / planned.length * 100) : 0, onTimeRate: planned.length ? Math.round(onTime / planned.length * 100) : 0, doneItems: planned.filter(function (k) { return k.done === '已完成'; }), onTimeItems: onTimeItems, pendingItems: planned.filter(function (k) { return k.done !== '已完成'; }) };
     });
@@ -2082,7 +2140,7 @@ function renderOverviewCalendar() {
     var months = D.meta.months || [];
     var projects = D.keyProjects || [];
     var typeMonth = state.overview.typeMonth || '';
-    var list = projects.filter(function (k) { return !typeMonth || monthKeyOf(k.plan) === typeMonth; });
+    var list = projects.filter(function (k) { return !typeMonth || monthKeyOf(effectivePlanOf(k)) === typeMonth; });
     var order = ['原料替代', '新产品开发', '性能优化', '行业应用/大客户', '配件', '呆滞料处理'];
     var count = {};
     list.forEach(function (k) { var t = k.type || '未分类'; count[t] = (count[t] || 0) + 1; });
@@ -2250,7 +2308,7 @@ function renderMonthlyWbsProgressPanel() {
     var wbsRisks = risks.filter(function (r) { return r.kind === 'WBS'; });
 
     var keyList = c.keyActive.slice().sort(function (a, b) {
-      var ma = monthKeyOf(a.plan) || '9999-99', mb = monthKeyOf(b.plan) || '9999-99';
+      var ma = monthKeyOf(displayPlanOf(a)) || '9999-99', mb = monthKeyOf(displayPlanOf(b)) || '9999-99';
       if (ma !== mb) return ma.localeCompare(mb);
       var rank = function (k) {
         var sk = displayStatus(k).key;
@@ -2260,7 +2318,7 @@ function renderMonthlyWbsProgressPanel() {
       if (ra !== rb) return ra - rb;
       var pa = (a.priority || 'P9'), pb = (b.priority || 'P9');
       if (pa !== pb) return pa.localeCompare(pb);
-      return String(a.plan || '').localeCompare(String(b.plan || ''));
+      return String(displayPlanOf(a) || '').localeCompare(String(displayPlanOf(b) || ''));
     });
 
     var keyProgressRow = function (k, i) {
@@ -2270,7 +2328,8 @@ function renderMonthlyWbsProgressPanel() {
       var d = leftDays(k);
       var row = '<div class="mini-row key-row" data-act="open-key" data-id="' + k.id + '" style="cursor:pointer">';
       row += '<span class="mr-idx">' + pad(i + 1) + '</span>';
-      row += ovMonthHtml(k.plan);
+      var effKeyPlan = displayPlanOf(k);
+      row += ovMonthHtml(effKeyPlan);
       row += '<div class="mr-main"><div class="mr-name">' + esc(k.name) + typeTag(k.type) + personTag(k.owner) +
         (k.priority ? tag(k.priority, k.priority === 'P0' ? 'rust' : k.priority === 'P1' ? 'amber' : 'gray') : '') + '</div>';
       row += '<div class="mr-sub"><span class="mr-sub-base">' + (st ? 'WBS ' + st.pct + '% · ' + st.done + '/' + st.total + ' 任务' : esc(k.phase || '未建立 WBS')) + '</span>' +
@@ -2279,7 +2338,7 @@ function renderMonthlyWbsProgressPanel() {
         row += '<div class="kc-prog" style="margin-top:7px"><div class="bar thin"><i class="' + (st.late ? 'delay' : '') + '" style="width:' + st.pct + '%"></i></div><b style="font-size:10px;color:var(--faint)">' + st.pct + '%</b></div>';
       }
       row += '</div>';
-      row += '<div class="mr-right"><div class="ov-statusline">' + stateChip(k) + '<span class="plan-chip">计划完成 ' + fmt(k.plan) + '</span></div>' +
+      row += '<div class="mr-right"><div class="ov-statusline">' + stateChip(k) + '<span class="plan-chip">计划完成 ' + fmt(displayPlanOf(k)) + '</span></div>' +
         delayPlanLines(k) +
         '<span class="mr-days ' + (risk ? 'hot' : '') + '">' + (d == null ? '' : (d < 0 ? '延期 ' + Math.abs(d) + ' 天' : '剩 ' + d + ' 天')) + '</span></div>';
       row += '</div>';
@@ -2476,7 +2535,7 @@ function renderMonthlyWbsProgressPanel() {
     if (k.status === '取消') return 'cancel';
     if (k.status === '暂停') return 'paused';
     if (k.done === '已完成') return 'done';
-    if (delayRecordsOf(k).length > 0) return 'delay';
+    if (delayChangeCountOf(k) > 0) return 'delay';
     var info = keyRiskInfo(k);
     if (info && info.kind === 'delay') return 'delay';
     if (info && info.kind === 'window') return 'risk';
@@ -2486,15 +2545,14 @@ function renderMonthlyWbsProgressPanel() {
 
   function mapDelayInfo(k) {
     if (!k || k.done === '已完成') return null;
-    var all = delayRecordsOf(k);
-    var recs = all.filter(function (r) { return r && r.plan; });
+    var recs = plannedChangeRecs(k);
     if (!recs.length) return null;
-    var latest = recs.reduce(function (a, b) { return String(a.plan) >= String(b.plan) ? a : b; });
-    return { plan: latest.plan, count: all.length };
+    var last = latestChangeRecOf(k);
+    return { plan: last.plan, count: recs.length };
   }
   function mapPrimaryMonth(k, byActual) {
     if (byActual && k.done === '已完成' && k.actual) return monthKeyOf(k.actual);
-    return monthKeyOf(k.plan);
+    return monthKeyOf(effectivePlanOf(k));
   }
 
   function viewMap() {
@@ -2518,13 +2576,8 @@ function renderMonthlyWbsProgressPanel() {
       var lastKey = months[months.length - 1].key;
       var maxKey = lastKey;
       D.keyProjects.forEach(function (k) {
-        var mk = byActualForDone && k.done === '已完成' && k.actual ? monthKeyOf(k.actual) : monthKeyOf(k.plan);
+        var mk = byActualForDone && k.done === '已完成' && k.actual ? monthKeyOf(k.actual) : monthKeyOf(effectivePlanOf(k));
         if (mk && mk > maxKey) maxKey = mk;
-        var di = mapDelayInfo(k);
-        if (di) {
-          var dmk = monthKeyOf(di.plan);
-          if (dmk && dmk > maxKey) maxKey = dmk;
-        }
       });
       if (maxKey > lastKey) {
         var ey = +lastKey.slice(0, 4), em = +lastKey.slice(5, 7);
@@ -2539,7 +2592,8 @@ function renderMonthlyWbsProgressPanel() {
     }
     var firstMonthKey = months.length ? months[0].key : '2026-01';
     var list = D.keyProjects.filter(function (k) {
-      if (!state.year && k.plan && k.plan.slice(0, 7) < firstMonthKey) return false;
+      var effPlan = effectivePlanOf(k);
+      if (!state.year && effPlan && effPlan.slice(0, 7) < firstMonthKey) return false;
       if (!msHas(k.type, st.type)) return false;
       if (!msHas(k.priority || '', st.pri)) return false;
       if (!msHas(displayStatus(k).key, st.status)) return false;
@@ -2551,11 +2605,7 @@ function renderMonthlyWbsProgressPanel() {
     if (monthSel.length) {
       list = list.filter(function (k) {
         var mk = mapPrimaryMonth(k, byActualForDone);
-        if (mk && monthSel.indexOf(mk) >= 0) return true;
-        var di = mapDelayInfo(k);
-        if (!di) return false;
-        var dmk = monthKeyOf(di.plan);
-        return !!(dmk && monthSel.indexOf(dmk) >= 0);
+        return !!(mk && monthSel.indexOf(mk) >= 0);
       });
     }
     var hasUndef = !monthSel.length && list.some(function (k) {
@@ -2628,24 +2678,18 @@ function renderMonthlyWbsProgressPanel() {
           var mk = mapPrimaryMonth(k, byActualForDone);
           var ci = mk ? months.findIndex(function (m) { return m.key === mk; }) : -1;
           if (ci >= 0 && (!monthSel.length || monthSel.indexOf(months[ci].key) >= 0)) cells[ci].push(k);
-          else if (!monthSel.length && ci < 0 && (!state.year || !k.plan)) undef.push(k);
-          var di = mapDelayInfo(k);
-          if (di) {
-            var dmk = monthKeyOf(di.plan);
-            var dci = dmk ? months.findIndex(function (m) { return m.key === dmk; }) : -1;
-            if (dci >= 0 && (!monthSel.length || monthSel.indexOf(months[dci].key) >= 0)) cells[dci].push({ clone: true, k: k, count: di.count, plan: di.plan });
-          }
+          else if (!monthSel.length && ci < 0 && (!state.year || !effectivePlanOf(k))) undef.push(k);
         });
         cells.forEach(function (items, ci) {
           h += '<div class="map-cell ' + ((ci + 1) % 3 === 0 ? 'q-end ' : '') + (ci === curIdx ? 'now' : '') + '" data-maptype="' + esc(g.type) + '" data-month="' + esc(months[ci].label) + '" style="grid-row:' + r + ';grid-column:' + (ci + 2) + '">';
           items.forEach(function (it) {
-            h += (it && it.clone) ? mapDelayChip(it.k, it.count, it.plan) : mapChip(it);
+            h += mapChip(it);
           });
           h += '</div>';
         });
         if (hasUndef) {
           h += '<div class="map-cell" style="grid-row:' + r + ';grid-column:' + (months.length + 2) + '">';
-          undef.forEach(function (it) { h += (it && it.clone) ? mapDelayChip(it.k, it.count, it.plan) : mapChip(it); });
+          undef.forEach(function (it) { h += mapChip(it); });
           h += '</div>';
         }
       });
@@ -2654,15 +2698,16 @@ function renderMonthlyWbsProgressPanel() {
 
     var firstLabel = months.length ? months[0].label : '2026.01';
     var lastLabel = months.length ? months[months.length - 1].label : '2027.04';
-    h += '<div class="map-foot"><span>提示：默认按计划完成时间落位；完成情况筛选包含“已完成”时，已完成项目按实际完成月份落位，未完成项目仍按计划完成月份落位；延期项目在最新延期计划完成月份生成深红色灰白底纹分身，右上角为延期次数角标，项目完成后分身消失。默认视图下计划时间早于 ' + firstLabel + ' 的重点项目不展示；未填写计划完成时间的项目归入“窗口外 / 待定”。按年份筛选时，延期到该年份的项目以延期分身显示。</span><span>共 ' + D.keyProjects.length + ' 个重点项目 · 横向滚动查看 ' + firstLabel + ' — ' + lastLabel + '</span></div>';
+    h += '<div class="map-foot"><span>提示：默认按最新计划完成时间落位；完成情况筛选包含“已完成”时，已完成项目按实际完成月份落位，未完成项目按变更后的计划完成月份落位；时间变更在最新计划完成时间前 7 天内显示延期风险，超过后显示延期；延期变更按延期次数显示。默认视图下计划时间早于 ' + firstLabel + ' 的重点项目不展示；未填写计划完成时间的项目归入“窗口外 / 待定”。</span><span>共 ' + D.keyProjects.length + ' 个重点项目 · 横向滚动查看 ' + firstLabel + ' — ' + lastLabel + '</span></div>';
     return h;
   }
 
   function mapChip(k) {
     var st = mapKeyState(k);
-    var dateTxt = k.plan ? fmt(k.plan) : '计划待定';
-    var recs = delayRecordsOf(k);
-    var delayTxt = recs.length ? '\n' + recs.length + '次延期：' + recs.map(function (r) { return fmt(r.plan); }).join(' / ') : '';
+    var eff = effectivePlanOf(k);
+    var dateTxt = eff ? fmt(eff) : '计划待定';
+    var recs = plannedChangeRecs(k);
+    var delayTxt = recs.length ? '\n' + recs.map(function (r) { return '第' + r.seq + '次变更-' + changeTypeOfRec(r) + '-' + fmt(r.plan); }).join(' / ') : '';
     var title = k.name + ' · ' + (k.type || '') + '\n负责人 ' + (k.owner || '—') +
       ' · 优先级 ' + (k.priority || '—') + '\n计划完成 ' + dateTxt + delayTxt +
       (k.done === '已完成' ? '\n已完成' + (k.actual ? '（实际 ' + fmt(k.actual) + '）' : '') : '');
@@ -2673,8 +2718,8 @@ function renderMonthlyWbsProgressPanel() {
 
   function mapDelayChip(k, count, plan) {
     var recs = delayRecordsOf(k);
-    var tip = k.name + ' · 延期分身\n延期 ' + count + ' 次\n延期后计划完成 ' + fmt(plan) +
-      (recs.length ? '\n' + recs.map(function (r) { return r.seq + '次延期：' + fmt(r.plan); }).join(' / ') : '');
+    var tip = k.name + ' · 变更计划\n共 ' + count + ' 次变更\n变更后计划完成 ' + fmt(plan) +
+      (recs.length ? '\n' + recs.map(function (r) { return '第' + r.seq + '次变更-' + changeTypeOfRec(r) + '-' + fmt(r.plan); }).join(' / ') : '');
     return '<button class="map-chip kg-chip delay-clone" data-act="open-key" data-id="' + esc(k.id) + '" data-delay-clone="1" title="' + esc(tip) + '">' +
       esc(k.name) + '<span class="map-clone-badge">' + (count > 99 ? '99+' : count) + '</span></button>';
   }
@@ -3164,18 +3209,18 @@ function renderMonthlyWbsProgressPanel() {
   function viewKey() {
     var st = state.key;
     var types = uniq(D.keyProjects.map(function (k) { return k.type; }));
-    var keyMonths = uniq(D.keyProjects.map(function (k) { return monthKeyOf(lastDelayPlanOf(k) || k.plan); }).filter(Boolean).concat([currentMonthKey()])).sort();
+    var keyMonths = uniq(D.keyProjects.map(function (k) { return monthKeyOf(displayPlanOf(k)); }).filter(Boolean).concat([currentMonthKey()])).sort();
     var list = D.keyProjects.filter(function (k) {
       if (!msHas(k.type, st.type)) return false;
       if (!msHas(k.priority || '', st.pri)) return false;
       if (st.q && (k.name + ' ' + k.owner + ' ' + k.type + ' ' + (k.note || '')).toLowerCase().indexOf(st.q.toLowerCase()) < 0) return false;
       if (!msDoneMatch(k.done, st.done)) return false;
-      if (!msHas(monthKeyOf(lastDelayPlanOf(k) || k.plan) || '', st.month)) return false;
+      if (!msHas(monthKeyOf(displayPlanOf(k)) || '', st.month)) return false;
       if (!msHas(displayStatus(k).key, st.only)) return false;
       return true;
     });
     if (st.sort === 'plan') {
-      list.sort(function (a, b) { return String(a.plan || '9999').localeCompare(String(b.plan || '9999')); });
+      list.sort(function (a, b) { return String(displayPlanOf(a) || '9999').localeCompare(String(displayPlanOf(b) || '9999')); });
     } else if (st.sort === 'name') {
       list.sort(function (a, b) { return a.name.localeCompare(b.name, 'zh'); });
     } else {
@@ -3190,7 +3235,7 @@ function renderMonthlyWbsProgressPanel() {
       list.sort(function (a, b) {
         var ra = riskRank(a), rb = riskRank(b);
         if (ra !== rb) return ra - rb;
-        var pa = String(a.plan || '9999-99-99'), pb = String(b.plan || '9999-99-99');
+        var pa = String(displayPlanOf(a) || '9999-99-99'), pb = String(displayPlanOf(b) || '9999-99-99');
         if (pa !== pb) return pa.localeCompare(pb);
         if ((a.priority || 'P9') !== (b.priority || 'P9')) return (a.priority || 'P9').localeCompare(b.priority || 'P9');
         return a.name.localeCompare(b.name, 'zh');
@@ -3216,13 +3261,14 @@ function renderMonthlyWbsProgressPanel() {
 
     h += '<div class="key-grid">';
     list.forEach(function (k) {
-      var s = poolState({ status: k.status, done: k.done, plan: k.plan });
+      var s = poolState(k);
       var w = wbsFor(k.name);
       var ws = w ? wbsStats(w) : null;
       var d = leftDays(k);
       h += '<div class="key-card ' + s + '" data-act="open-key" data-id="' + k.id + '">';
       h += '<div class="kc-main">';
-      var planStr = k.plan ? String(k.plan) : '';
+      var effPlanKey = displayPlanOf(k);
+      var planStr = effPlanKey ? String(effPlanKey) : '';
       var mBig = planStr ? (+planStr.slice(5, 7)) + '月' : '待定';
       var mSmall = planStr ? planStr.slice(0, 4) + '年' : '计划完成';
       h += '<div class="kc-name-row">';
@@ -3234,13 +3280,13 @@ function renderMonthlyWbsProgressPanel() {
       h += '</div></div>';
       h += '<div class="kc-prog"><div class="bar thin"><i class="' + (ws && ws.late ? 'delay' : ws && ws.tasks.filter(taskRisk).length ? 'risk' : '') + '" style="width:' + (ws ? ws.pct : 0) + '%"></i></div><b>' + (ws ? ws.pct + '%' : '—') + '</b></div>';
       if (ws && ws.next) {
-        var nextDelay = delayRecordsOf(k).slice(-1)[0];
-        h += '<div class="kc-note"><span class="mr-next">下一任务：' + esc(ws.next.name) + ' · 计划完成 ' + fmt(ws.next.end || ws.next.start) + (nextDelay && nextDelay.plan ? ' <span class="delay-next">· ' + esc(nextDelay.seq) + '次延期：' + fmt(nextDelay.plan) + '</span>' : '') + '</span></div>';
+        var nextChange = latestChangeRecOf(k);
+        h += '<div class="kc-note"><span class="mr-next">下一任务：' + esc(ws.next.name) + ' · 计划完成 ' + fmt(ws.next.end || ws.next.start) + (nextChange ? ' <span class="delay-next">· 第' + esc(nextChange.seq) + '次变更-' + esc(changeTypeOfRec(nextChange)) + '-' + fmt(nextChange.plan) + '</span>' : '') + '</span></div>';
       }
       h += '</div>';
       h += '<div class="kc-right">';
       h += '<div class="ov-statusline">' + displayStatusChip(k) + doneTag(k.done) + '</div>';
-      h += '<span class="plan-chip">计划完成 ' + fmt(k.plan) + '</span>' + delayPlanLines(k);
+      h += '<span class="plan-chip">计划完成 ' + fmt(displayPlanOf(k)) + '</span>' + delayPlanLines(k);
       if (k.done === '已完成') h += '<span class="plan-chip">实际完成 ' + fmt(k.actual) + '</span>';
       if (k.done !== '已完成') {
         h += '<span class="mr-days ' + (keyRiskInfo(k) ? 'hot' : '') + '">' + (d == null ? '未设定计划' : d < 0 ? '延期 ' + Math.abs(d) + ' 天' : '剩 ' + d + ' 天') + '</span>';
@@ -3938,8 +3984,8 @@ function outOrderedBalls(arr, prog) {
       h += '<td class="num faint">' + esc(t.seq) + '</td>';
       h += '<td class="t-name"><small>' + esc(r.ph.name) + '</small>' + (t.milestone ? '<span class="ms">★</span>' : '') + esc(t.name) + (t.output ? '<small>' + esc(t.output) + '</small>' : '') + '</td>';
       h += '<td class="muted" style="font-size:10.5px">' + esc(t.dept) + '</td>';
-      h += '<td class="num">' + (t.days == null ? '—' : t.days) + dviews.map(function (v) { return '<small class="delay-sub">' + esc(v.seq) + '次延期：' + v.days + ' 天</small>'; }).join('') + '</td>';
-        h += '<td class="num" style="font-size:10.5px">' + fmt(t.start) + '<span class="faint"> → </span>' + fmt(t.end) + taskDelayPlanLines(dviews, 'small', 'delay-sub') + '</td>';
+      h += '<td class="num">' + (t.days == null ? '—' : t.days) + changeDaysLines(dviews) + '</td>';
+      h += '<td class="num" style="font-size:10.5px">' + wbsPlanTimeHtml(t, dviews) + '</td>';
       h += '<td><input class="date-in" type="date" value="' + esc(t.actual || '') + '" data-wbsactual="' + esc(t.taskKey) + '" title="点击选择实际完成日期"></td>';
       h += '<td class="nowrap">' + tag(stt.text, stt.cls) + '</td>';
       h += '<td><button class="done-toggle ' + (isDone ? 'on' : '') + '" data-wbsdone="' + esc(t.taskKey) + '"' + (t.notDo ? ' disabled' : '') + '><span class="box"></span>' + (isDone ? '已完成' : '未完成') + '</button></td>';
@@ -3976,15 +4022,18 @@ function outOrderedBalls(arr, prog) {
       allPhaseTasks.forEach(function (t) {
         (delayMap[t.taskKey] || []).forEach(function (v) {
           var key = String(v.seq);
-          if (!phaseDelayMap[key]) phaseDelayMap[key] = { seq: v.seq, end: v.end };
-          else if (v.end > phaseDelayMap[key].end) phaseDelayMap[key].end = v.end;
+          if (!phaseDelayMap[key]) phaseDelayMap[key] = { seq: v.seq, start: v.start, end: v.end, type: v.type || '延期' };
+          else {
+            if (v.start && (!phaseDelayMap[key].start || v.start < phaseDelayMap[key].start)) phaseDelayMap[key].start = v.start;
+            if (v.end > phaseDelayMap[key].end) { phaseDelayMap[key].end = v.end; phaseDelayMap[key].type = v.type || '延期'; }
+          }
         });
       });
       var delayLines = '';
       if (pStarts.length) {
         delayLines = Object.keys(phaseDelayMap).sort(function (a, b) { return (+a || 0) - (+b || 0); }).map(function (k) {
           var d = phaseDelayMap[k];
-          return '<span style="color:#C62828">' + esc(d.seq) + '次延期：' + fmt(pStarts[0]) + ' → ' + fmt(d.end) + '</span>';
+          return '<span style="color:#C62828">第' + esc(d.seq) + '次变更-' + esc(d.type || '延期') + '-' + fmt(d.start) + '➡' + fmt(d.end) + '</span>';
         }).join('');
       }
       var planBlock = pRange ? '<span style="display:inline-flex;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;margin-left:8px;font-size:10.5px;color:#000;font-weight:400"><span>' + pRange + '</span>' + delayLines + '</span>' : '';
@@ -4006,8 +4055,8 @@ function outOrderedBalls(arr, prog) {
         h += '<td class="num faint">' + esc(t.seq) + '</td>';
         h += '<td class="t-name">' + (t.milestone ? '<span class="ms">★</span>' : '') + esc(t.name) + (t.output ? '<small>' + esc(t.output) + (t.note ? ' · ' + esc(t.note) : '') + '</small>' : (t.note ? '<small>' + esc(t.note) + '</small>' : '')) + '</td>';
         h += '<td class="muted" style="font-size:10.5px">' + esc(t.dept) + '</td>';
-        h += '<td class="num">' + (t.days == null ? '—' : t.days) + dviews.map(function (v) { return '<small class="delay-sub">' + esc(v.seq) + '次延期：' + v.days + ' 天</small>'; }).join('') + '</td>';
-      h += '<td class="num" style="font-size:10.5px">' + fmt(t.start) + '<span class="faint"> → </span>' + fmt(t.end) + taskDelayPlanLines(dviews, 'small', 'delay-sub') + '</td>';
+        h += '<td class="num">' + (t.days == null ? '—' : t.days) + changeDaysLines(dviews) + '</td>';
+        h += '<td class="num" style="font-size:10.5px">' + wbsPlanTimeHtml(t, dviews) + '</td>';
         h += '<td><input class="date-in" type="date" value="' + esc(t.actual || '') + '" data-wbsactual="' + esc(t.taskKey) + '" title="点击选择实际完成日期"></td>';
         h += '<td class="nowrap">' + tag(stt.text, stt.cls) + '</td>';
         h += '<td><button class="done-toggle ' + (isDone ? 'on' : '') + '" data-wbsdone="' + esc(t.taskKey) + '"' + (t.notDo ? ' disabled' : '') + '><span class="box"></span>' + (isDone ? '已完成' : '未完成') + '</button></td>';
@@ -4054,22 +4103,25 @@ function outOrderedBalls(arr, prog) {
       gAll.forEach(function (t) {
         (delayMap[t.taskKey] || []).forEach(function (v) {
           var key = String(v.seq);
-          if (!gDelayMap[key]) gDelayMap[key] = { seq: v.seq, end: v.end };
-          else if (v.end > gDelayMap[key].end) gDelayMap[key].end = v.end;
+          if (!gDelayMap[key]) gDelayMap[key] = { seq: v.seq, start: v.start, end: v.end, type: v.type || '延期' };
+          else {
+            if (v.start && (!gDelayMap[key].start || v.start < gDelayMap[key].start)) gDelayMap[key].start = v.start;
+            if (v.end > gDelayMap[key].end) { gDelayMap[key].end = v.end; gDelayMap[key].type = v.type || '延期'; }
+          }
         });
       });
       var gDelayLines = '';
       if (gs.length) {
         gDelayLines = Object.keys(gDelayMap).sort(function (a, b) { return (+a || 0) - (+b || 0); }).map(function (k) {
           var d = gDelayMap[k];
-          return '<span style="color:#C62828">' + esc(d.seq) + '次延期：' + fmt(gs[0]) + ' → ' + fmt(d.end) + '</span>';
+          return '<span style="color:#C62828">第' + esc(d.seq) + '次变更-' + esc(d.type || '延期') + '-' + fmt(d.start) + '➡' + fmt(d.end) + '</span>';
         }).join('');
       }
       var gPlanBlock = gRange ? '<span style="display:inline-flex;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;margin-left:8px;font-size:10px;color:#000;font-weight:400"><span>' + gRange + '</span>' + gDelayLines + '</span>' : '';
       h += '<div class="gantt-phase"><span class="num">' + (pi + 1) + '</span>' + esc(ph.name) + gPlanBlock + '</div>';
       rows.forEach(function (t) {
         var gdvs = delayMap[t.taskKey] || [];
-        var gdTitle = gdvs.map(function (v) { return '\n' + v.seq + '次延期计划完成：' + fmt(v.end); }).join('');
+        var gdTitle = gdvs.map(function (v) { return '\n第' + v.seq + '次变更-' + (v.type || '延期') + '-' + fmt(v.start) + '➡' + fmt(v.end); }).join('');
         h += '<div class="gantt-row" style="--n:' + months.length + '">';
         h += '<div class="g-label"><span class="seq">' + esc(t.seq) + '</span><b title="' + esc(t.name) + '">' + esc(t.name) + '</b>' + taskDelayPlanLines(gdvs, 'span', 'g-delay-line') + '</div>';
         h += '<div class="gantt-track" style="--n:' + months.length + '">';
@@ -4562,9 +4614,9 @@ function outOrderedBalls(arr, prog) {
       }
       lastDelayViews = delayViews;
       if (es.delayRecords && es.delayRecords.length) {
-        html += '<div class="wbs-delay-card"><div class="wbs-delay-head"><b>延期计划</b><span>可编辑延期记录；表格内也可编辑任务/阶段的延期计划开始与结束时间</span></div>';
+        html += '<div class="wbs-delay-card"><div class="wbs-delay-head"><b>变更计划</b><span>可编辑变更记录；表格内也可编辑任务/阶段的变更计划开始与结束时间</span></div>';
         es.delayRecords.forEach(function (rec) {
-          html += '<div class="wbs-delay-row"><span class="wbs-delay-seq">' + esc(rec.seq) + '次延期</span><span class="wbs-delay-node">' + esc(rec.nodeName || rec.node || '—') + '</span><input type="date" data-wbsf="delay-plan" data-dseq="' + esc(rec.seq) + '" value="' + esc(rec.plan || '') + '"></div>';
+          html += '<div class="wbs-delay-row"><span class="wbs-delay-seq">第' + esc(rec.seq) + '次变更-' + esc(changeTypeOfRec(rec)) + '</span><span class="wbs-delay-node">' + esc(rec.nodeName || rec.node || '—') + '</span><input type="date" data-wbsf="delay-plan" data-dseq="' + esc(rec.seq) + '" value="' + esc(rec.plan || '') + '"></div>';
         });
         html += '</div>';
       }
@@ -4636,7 +4688,7 @@ function outOrderedBalls(arr, prog) {
               : '<span class="wbs-task-name"><span class="wbs-seq">' + esc(t.seq) + '</span>' + esc(t.name) + '</span>';
             var daysInner = (es.custom
               ? '<input type="number" class="wbs-days-input" min="1" step="1" data-wbsf="task-days" data-pi="' + pi + '" data-ti="' + ti + '" value="' + esc(t.days || 1) + '"' + (dis ? ' disabled' : '') + '> 天'
-              : (t.days || 0) + ' 天') + dvs.map(function (v) { return '<span class="wbs-delay-sub">' + esc(v.seq) + '次延期：' + v.days + ' 天</span>'; }).join('');
+              : (t.days || 0) + ' 天') + changeDaysLines(dvs);
             html += '<tr class="wbs-task-row' + (dis ? ' wbs-editor-disabled' : '') + '"><td>' + taskNameCell + '</td>' +
               '<td><input type="text" class="wbs-prev-input" list="wbsTaskSeqList" data-wbsf="task-prev" data-pi="' + pi + '" data-ti="' + ti + '" value="' + esc(prevVal) + '" placeholder="—"></td>' +
               '<td><input type="date" data-wbsf="task-start" data-pi="' + pi + '" data-ti="' + ti + '" value="' + esc(t.start || '') + '"' + (dis ? ' disabled' : '') + '>' + startLines + '</td>' +
@@ -4666,7 +4718,7 @@ function outOrderedBalls(arr, prog) {
         var rec = es.delayRecords.filter(function (r) { return +r.seq === dseq; })[0];
         if (rec) {
           var rp = el.value ? parse(el.value) : null;
-          if (rp && !isWorkdayDate(rp)) { rp = prevWd(rp); el.value = iso(rp); toast('延期计划完成时间已自动调整到工作日'); }
+          if (rp && !isWorkdayDate(rp)) { rp = prevWd(rp); el.value = iso(rp); toast('变更后项目计划完成时间已自动调整到工作日'); }
           rec.plan = el.value || '';
           if (es.phases) es.phases.forEach(function (p) { p.tasks.forEach(function (t) { delete t._delayEdits; delete t._delayStart; delete t._delayEnd; }); });
           render();
@@ -4749,10 +4801,10 @@ function outOrderedBalls(arr, prog) {
         var dsp = parse(ds), dep = parse(de), taskDelayAdjusted = false;
         if (!isWorkdayDate(dsp)) { dsp = nextWd(dsp); ds = iso(dsp); taskDelayAdjusted = true; }
         if (!isWorkdayDate(dep)) { dep = prevWd(dep); de = iso(dep); taskDelayAdjusted = true; }
-        if (dsp > dep) { toast('延期计划开始时间不能晚于结束时间'); render(); return; }
+        if (dsp > dep) { toast('变更计划开始时间不能晚于结束时间'); render(); return; }
         dt._delayEdits = dt._delayEdits || {};
         dt._delayEdits[dseq2] = { start: ds, end: de };
-        if (taskDelayAdjusted) toast('延期计划时间已自动调整到工作日');
+        if (taskDelayAdjusted) toast('变更计划时间已自动调整到工作日');
         render(); return;
       }
       if (kind === 'phase-delay-start' || kind === 'phase-delay-end') {
@@ -4773,12 +4825,12 @@ function outOrderedBalls(arr, prog) {
         var psp = parse(ps), pep = parse(pe), phaseDelayAdjusted = false;
         if (!isWorkdayDate(psp)) { psp = nextWd(psp); ps = iso(psp); phaseDelayAdjusted = true; }
         if (!isWorkdayDate(pep)) { pep = prevWd(pep); pe = iso(pep); phaseDelayAdjusted = true; }
-        if (psp > pep) { toast('阶段延期计划开始时间不能晚于结束时间'); render(); return; }
+        if (psp > pep) { toast('阶段变更计划开始时间不能晚于结束时间'); render(); return; }
         var ptasks = pEntries.map(function (x) { return x.t; });
         var pdurs = pEntries.map(function (x) { return Math.max(1, x.v.days || 1); });
         var pcap = Math.max(ptasks.length, workdaysBetween(psp, pep));
         scheduleDelayForward(ptasks, wbsFitDurs(pdurs, pcap, wbsProtectedMap(pdurs)), ps, pseq);
-        if (phaseDelayAdjusted) toast('阶段延期计划时间已自动调整到工作日');
+        if (phaseDelayAdjusted) toast('阶段变更计划时间已自动调整到工作日');
         render(); return;
       }
       if (kind === 'phase-notdo') {
@@ -5019,49 +5071,60 @@ function outOrderedBalls(arr, prog) {
     if (!project) return;
     refreshToday();
     closeDelayModal();
-    var records = cloneObj(delayRecordsOf(project));
+    var records = cloneObj(delayRecordsOf(project)).filter(function (r) { return !!(r && r.plan); });
     records.sort(function (a, b) { return (+a.seq || 0) - (+b.seq || 0); });
-    records.forEach(function (r, i) { r.seq = i + 1; });
+    records.forEach(function (r, i) { r.seq = i + 1; r.type = changeTypeOfRec(r); });
+    function defaultTypeFor(seq) {
+      var others = records.filter(function (r) { return r && r.plan && String(r.seq) !== String(seq); });
+      if (project.status === '延期' || others.some(function (r) { return changeTypeOfRec(r) === '延期'; })) return '延期';
+      var lastRec = null;
+      others.forEach(function (r) { if (!lastRec || (+r.seq || 0) >= (+lastRec.seq || 0)) lastRec = r; });
+      var effPlan = lastRec ? lastRec.plan : project.plan;
+      if (!effPlan || effPlan < TODAY) return '延期';
+      return '时间变更';
+    }
     var hadRecords = records.length > 0;
-    if (!records.length) records.push({ seq: 1, node: '', nodeName: '', plan: '' });
+    if (!records.length) records.push({ seq: 1, type: defaultTypeFor(1), node: '', nodeName: '', plan: '' });
     var last = records[records.length - 1];
-    if (hadRecords && project.done !== '已完成') {
+    if (hadRecords) {
       var maxSeq = records.reduce(function (m, r) { return Math.max(m, +r.seq || 0); }, 0);
-      records.push({ seq: maxSeq + 1, node: last.node || '', nodeName: last.nodeName || '', plan: '' });
+      records.push({ seq: maxSeq + 1, type: defaultTypeFor(maxSeq + 1), node: last.node || '', nodeName: last.nodeName || '', plan: '' });
     }
     var w = findWbs(project.name);
     var tasks = w ? flattenWbs(w) : [];
     var nodeSelect = tasks.length
       ? '<select id="delayNode">' + tasks.map(function (t) { return '<option value="' + esc(t.seq) + '" data-name="' + esc(t.name) + '">' + esc(t.seq) + ' ' + esc(t.name) + '</option>'; }).join('') + '</select>'
-      : '<input id="delayNodeText" placeholder="请输入延期节点">';
+      : '<input id="delayNodeText" placeholder="请输入变更节点">';
     var h = '<div class="delay-mask" id="delayMask"><div class="modal delay-modal" role="dialog" aria-modal="true">';
-    h += '<div class="modal-head"><b>延期管理 · ' + esc(project.name) + '</b><button class="icon-btn" type="button" id="delayClose" title="关闭">✕</button></div>';
+    h += '<div class="modal-head"><b>变更管理 · ' + esc(project.name) + '</b><button class="icon-btn" type="button" id="delayClose" title="关闭">✕</button></div>';
     h += '<div class="modal-body">';
     h += '<div class="delay-grid">';
     h += '<label>序号<input id="delaySeq" readonly></label>';
-    h += '<label>延期次数<input id="delayCount" type="number" min="1" max="99" step="1" value="1" title="1 代表第 1 次延期"></label>';
-    h += '<label>延期节点' + nodeSelect + '</label>';
-    h += '<label>延期计划完成时间<input type="date" id="delayPlan"></label>';
+    h += '<label>变更类型<input id="delayType" readonly></label>';
+    h += '<label>变更次数<input id="delayCount" type="number" min="1" max="99" step="1" value="1" title="1 代表第 1 次变更"></label>';
+    h += '<label>变更节点' + nodeSelect + '</label>';
+    h += '<label>变更后项目计划完成时间<input type="date" id="delayPlan"></label>';
     h += '</div>';
     h += '<div class="delay-history" id="delayHistory"></div>';
     h += '<div class="form-actions delay-actions"><button type="button" class="btn danger-solid delay-reset" id="delayReset">一键重置</button><button type="button" class="btn" id="delayCancel">取消</button><button type="button" class="btn primary" id="delaySave">保存</button></div>';
     h += '</div></div></div>';
     document.body.insertAdjacentHTML('beforeend', h);
     var mask = $('#delayMask');
-    var countInput = $('#delayCount'), seqInput = $('#delaySeq'), planInput = $('#delayPlan');
+    var countInput = $('#delayCount'), seqInput = $('#delaySeq'), planInput = $('#delayPlan'), typeInput = $('#delayType');
     var nodeSel = $('#delayNode'), nodeText = $('#delayNodeText');
     var currentSeq = 1;
     function findRec(seq) { return records.filter(function (r) { return +r.seq === +seq; })[0]; }
     function renderHistory() {
-      $('#delayHistory').innerHTML = '<b>延期记录</b>' + records.filter(function (r) { return r.plan; }).map(function (r) {
-        return '<span class="delay-history-item">' + esc(r.seq) + '次 · ' + esc(r.nodeName || r.node || '—') + ' · ' + fmt(r.plan) + '<button type="button" class="delay-record-del" data-delseq="' + esc(r.seq) + '" title="删除该次延期">×</button></span>';
+      $('#delayHistory').innerHTML = '<b>变更记录</b>' + records.filter(function (r) { return r.plan; }).sort(function (a, b) { return (+a.seq || 0) - (+b.seq || 0); }).map(function (r) {
+        var tp = changeTypeOfRec(r);
+        return '<span class="delay-history-item">第' + esc(r.seq) + '次变更-' + esc(tp) + '-' + fmt(r.plan) + ' · ' + esc(r.nodeName || r.node || '—') + '<button type="button" class="delay-record-del" data-delseq="' + esc(r.seq) + '" title="删除该次变更">×</button></span>';
       }).join('');
     }
     function loadSeq(seq) {
       var rec = findRec(seq);
       if (!rec) {
         var lastRec = records[records.length - 1] || {};
-        rec = { seq: seq, node: lastRec.node || '', nodeName: lastRec.nodeName || '', plan: '' };
+        rec = { seq: seq, type: defaultTypeFor(seq), node: lastRec.node || '', nodeName: lastRec.nodeName || '', plan: '' };
         records.push(rec);
         records.sort(function (a, b) { return (+a.seq || 0) - (+b.seq || 0); });
       }
@@ -5076,6 +5139,8 @@ function outOrderedBalls(arr, prog) {
         if (!found && rec.node) { nodeSel.insertAdjacentHTML('afterbegin', '<option value="' + esc(rec.node) + '" data-name="' + esc(rec.nodeName || '') + '">' + esc(rec.node) + ' ' + esc(rec.nodeName || '') + '</option>'); nodeSel.value = String(rec.node); }
       } else if (nodeText) nodeText.value = rec.nodeName || rec.node || '';
       planInput.value = rec.plan || '';
+      typeInput.value = rec.plan ? changeTypeOfRec(rec) : (rec.type || defaultTypeFor(rec.seq));
+      rec.type = typeInput.value;
       renderHistory();
     }
     loadSeq(records[records.length - 1].seq);
@@ -5099,48 +5164,51 @@ function outOrderedBalls(arr, prog) {
       var b = ev.target.closest('[data-delseq]');
       if (!b) return;
       var dseq = +b.getAttribute('data-delseq');
-      if (!confirm('确定删除第 ' + dseq + ' 次延期记录？')) return;
+      if (!confirm('确定删除第 ' + dseq + ' 次变更记录？')) return;
       var saved = records.filter(function (r) { return r.plan && +r.seq !== dseq; });
       saved.sort(function (a, b) { return (+a.seq || 0) - (+b.seq || 0); });
       saved.forEach(function (r, i) { r.seq = i + 1; });
       records = saved;
       persist(records);
-      if (!records.length) { closeDelayModal(); toast('已删除延期记录'); return; }
+      if (!records.length) { closeDelayModal(); toast('已删除变更记录'); return; }
       loadSeq(records[records.length - 1].seq);
-      toast('已删除延期记录');
+      toast('已删除变更记录');
     });
     $('#delayReset').addEventListener('click', function () {
-      if (!confirm('确定清空该项目的全部延期记录？')) return;
+      if (!confirm('确定清空该项目的全部变更记录？')) return;
       records = [];
       persist(records);
       closeDelayModal();
-      toast('已清空延期记录');
+      toast('已清空变更记录');
     });
     $('#delaySave').addEventListener('click', function () {
       var rec = findRec(currentSeq);
       if (!rec) return;
       var date = planInput.value;
-      if (!date) { planInput.focus(); toast('请选择延期计划完成时间'); return; }
-      if (!isWorkdayDate(parse(date))) { planInput.focus(); toast('延期计划完成时间需选择工作日'); return; }
+      if (!date) { planInput.focus(); toast('请选择变更后项目计划完成时间'); return; }
+      if (!isWorkdayDate(parse(date))) { planInput.focus(); toast('变更后项目计划完成时间需选择工作日'); return; }
       var nodeVal = nodeSel ? nodeSel.value : (nodeText ? nodeText.value.trim() : '');
       var nodeName = nodeSel ? nodeSel.options[nodeSel.selectedIndex].getAttribute('data-name') : nodeVal;
+      var recType = rec.plan ? changeTypeOfRec(rec) : (rec.type || defaultTypeFor(rec.seq));
       rec.node = nodeVal;
       rec.nodeName = nodeName;
+      rec.type = recType;
       rec.plan = date;
       records = records.filter(function (r) { return r.plan || +r.seq === +rec.seq; });
       records.sort(function (a, b) { return (+a.seq || 0) - (+b.seq || 0); });
       persist(records);
       closeDelayModal();
-      toast('延期信息已保存');
+      toast('变更信息已保存');
     });
   }
+
   function closeDelayModal() {
     var m = document.getElementById('delayMask');
     if (m) m.parentNode.removeChild(m);
   }
   function clearDelayRecords(name) {
     if (!name) return;
-    if (!confirm('确定删除“' + name + '”的全部延期记录？')) return;
+    if (!confirm('确定删除“' + name + '”的全部变更记录？')) return;
     APP.delayRecords = APP.delayRecords || {};
     APP.delayRecords[name] = [];
     D.pool.forEach(function (p) { if (p.name === name) p.delayRecords = []; });
@@ -5148,7 +5216,7 @@ function outOrderedBalls(arr, prog) {
     appSave();
     closeDrawer();
     render();
-    toast('已删除延期记录');
+    toast('已删除变更记录');
   }
 
 function poolAddRowHtml() {
@@ -5700,11 +5768,11 @@ function poolAddRowHtml() {
       var dEnds = {};
       tt.forEach(function (t) {
         (dm[t.taskKey] || []).forEach(function (v) {
-          if (!dEnds[v.seq] || String(v.end) > String(dEnds[v.seq])) dEnds[v.seq] = v.end;
+          if (!dEnds[v.seq] || String(v.end) > String(dEnds[v.seq].end)) dEnds[v.seq] = { end: v.end, type: v.type || '延期' };
         });
       });
       var delayTxt = Object.keys(dEnds).sort(function (a, b) { return (+a || 0) - (+b || 0); }).map(function (seq) {
-        return '<span class="delay-inline">' + esc(seq) + '次延期：' + fmt(dEnds[seq]) + '</span>';
+        return '<span class="delay-inline">第' + esc(seq) + '次变更-' + esc(dEnds[seq].type) + '-' + fmt(dEnds[seq].end) + '</span>';
       }).join('');
       h += '<div class="tl-item ' + (dd === tt.length ? 'done' : lateN ? 'delay' : risky ? 'risk' : '') + '">';
       h += '<span class="tl-dot"></span><div class="tl-main"><b>' + esc(ph.name) + '</b><span>' + dd + ' / ' + tt.length + ' 完成 · ' + pct(dd, tt.length) + '%' + (planEnd ? ' · 计划完成 ' + fmt(planEnd) : '') + delayTxt + '</span></div></div>';
@@ -5731,7 +5799,8 @@ function poolAddRowHtml() {
       h += '<dt>小试完成时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.smallActual || p.smallReview || '') + '" data-pooledit="small" data-id="' + p.id + '"></dd>';
       h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(pinfo.pilotActual || p.pilotReview || '') + '" data-pooledit="pilot" data-id="' + p.id + '"></dd>';
     }
-    h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(p.plan || '') + '" data-pooledit="plan" data-id="' + p.id + '">' + (p.plan && p.done !== '已完成' ? ' <span class="faint">（' + (leftDays(p) < 0 ? '延期 ' + Math.abs(leftDays(p)) + ' 天' : '剩 ' + leftDays(p) + ' 天') + '）</span>' : '') + delayPlanLines(p) + '</dd>';
+    var pDispPlan = displayPlanOf(p);
+    h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(pDispPlan || '') + '" data-pooledit="plan" data-id="' + p.id + '">' + (pDispPlan && p.done !== '已完成' ? ' <span class="faint">（' + (leftDays(p) < 0 ? '延期 ' + Math.abs(leftDays(p)) + ' 天' : '剩 ' + leftDays(p) + ' 天') + '）</span>' : '') + delayPlanLines(p) + '</dd>';
     h += '<dt>实际完成时间</dt><dd><input class="date-in" type="date" value="' + esc(p.actual || '') + '" data-pooledit="actual" data-id="' + p.id + '"></dd>';
     if (!isAccessoryProject(p)) {
       var sc = projectSmallCycle(p), pc = projectPilotCycle(p);
@@ -5819,7 +5888,8 @@ function poolAddRowHtml() {
       h += '<dt>小试完成时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.smallActual || k.smallReview || '') + '" data-keyedit="small" data-id="' + k.id + '"></dd>';
       h += '<dt>中试评审时间</dt><dd><input class="date-in" type="date" value="' + esc(kinfo.pilotActual || k.pilotReview || '') + '" data-keyedit="pilot" data-id="' + k.id + '"></dd>';
     }
-    h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.plan || '') + '" data-keyedit="plan" data-id="' + k.id + '">' + (k.plan && k.done !== '已完成' ? ' <span class="faint">（' + (leftDays(k) < 0 ? '延期 ' + Math.abs(leftDays(k)) + ' 天' : '剩 ' + leftDays(k) + ' 天') + '）</span>' : '') + delayPlanLines(k) + '</dd>';
+    var kDispPlan = displayPlanOf(k);
+    h += '<dt>计划完成时间</dt><dd><input class="date-in" type="date" value="' + esc(kDispPlan || '') + '" data-keyedit="plan" data-id="' + k.id + '">' + (kDispPlan && k.done !== '已完成' ? ' <span class="faint">（' + (leftDays(k) < 0 ? '延期 ' + Math.abs(leftDays(k)) + ' 天' : '剩 ' + leftDays(k) + ' 天') + '）</span>' : '') + delayPlanLines(k) + '</dd>';
     h += '<dt>实际完成时间</dt><dd><input class="date-in" type="date" value="' + esc(k.actual || '') + '" data-keyedit="actual" data-id="' + k.id + '"></dd>';
     if (!isAccessoryProject(k)) {
       var ksc = projectSmallCycle(k), kpc = projectPilotCycle(k);
@@ -6862,11 +6932,11 @@ function poolAddRowHtml() {
         else if (act === 'delay-clear') { clearDelayRecords(t.getAttribute('data-name')); }
         else if (act === 'delay-clear') {
           var dname = t.getAttribute('data-name');
-          if (!confirm('确定删除“' + dname + '”的全部延期记录？')) return;
+          if (!confirm('确定删除“' + dname + '”的全部变更记录？')) return;
           delete APP.delayRecords[dname];
           D.pool.forEach(function (p) { if (p.name === dname) p.delayRecords = []; });
           D.keyProjects.forEach(function (k) { if (k.name === dname) k.delayRecords = []; });
-          appSave(); closeDrawer(); render(); toast('已删除延期记录');
+          appSave(); closeDrawer(); render(); toast('已删除变更记录');
         }
         else if (act === 'goto-wbs') {
           state.wbs.proj = id; state.wbs.mode = 'list';
