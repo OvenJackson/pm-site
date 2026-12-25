@@ -7225,12 +7225,22 @@ function poolAddRowHtml() {
   function updateNav() {
     refreshYearFilter();
     var all = D_ALL || D;
-    $('#navCountPool').textContent = all.pool.length;
-    $('#navCountMap').textContent = all.keyProjects.length;
-    $('#navCountKey').textContent = all.keyProjects.length;
-    var wbsCountEl = $('#navCountWbs'); if (wbsCountEl) wbsCountEl.textContent = all.wbs.length;
-    $('#navCountOut').textContent = all.outsourcing.length;
-    $('#navCountColor').textContent = all.colors.length;
+    var keyOpen = all.keyProjects.filter(function (k) { return k.done !== '已完成' && k.status !== '取消'; }).length;
+    var poolOpen = all.pool.filter(function (p) { return p.done !== '已完成'; }).length;
+    var wbsOpen = all.wbs.filter(function (w) {
+      var st = wbsStats(w);
+      var wm = all.keyProjects.filter(function (k) { return k.name === w.name; })[0] || all.pool.filter(function (p) { return p.name === w.name; })[0];
+      var done = wm ? wm.done === '已完成' : (st.total > 0 && st.done === st.total);
+      return !done;
+    }).length;
+    var outTesting = all.outsourcing.filter(function (o) { var idx = outStageIndex(o.progress); return idx === 1 || idx === 2; }).length;
+    var colorOpen = all.colors.filter(function (c) { return c.done !== '已完成'; }).length;
+    $('#navCountPool').textContent = poolOpen;
+    $('#navCountMap').textContent = keyOpen;
+    $('#navCountKey').textContent = keyOpen;
+    var wbsCountEl = $('#navCountWbs'); if (wbsCountEl) wbsCountEl.textContent = wbsOpen;
+    $('#navCountOut').textContent = outTesting;
+    $('#navCountColor').textContent = colorOpen;
     $('#navCountOverview').textContent = '';
     $('#snapshotDate').textContent = fmt(D.meta.snapshot);
     $('#snapshotSource').textContent = D.meta.source;
