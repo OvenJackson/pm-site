@@ -3365,8 +3365,10 @@ function renderMonthlyWbsProgressPanel() {
       h += '<div class="kc-prog"><div class="bar thin"><i class="' + (ws && ws.late ? 'delay' : ws && ws.tasks.filter(taskRisk).length ? 'risk' : '') + '" style="width:' + (ws ? ws.pct : 0) + '%"></i></div><b>' + (ws ? ws.pct + '%' : '—') + '</b></div>';
       if (ws && ws.next) {
         var nextViews = ws.next._views || [];
-        var nextChangeText = taskEndChangeLines(ws.next, nextViews);
-        h += '<div class="kc-note"><span class="mr-next">下一任务：' + esc(ws.next.name) + ' · 计划完成 ' + fmt(ws.next.end || ws.next.start) + (nextChangeText ? ' · <span class="delay-next">' + esc(nextChangeText) + '</span>' : '') + '</span></div>';
+        var nextChangeHtml = taskEndChangeRows(ws.next, nextViews).map(function (row) {
+          return '<span class="delay-next kc-change-line">第' + esc(row.seq) + '次变更-' + esc(row.type) + '-' + fmt(row.from) + '➡' + fmt(row.to) + '</span>';
+        }).join('');
+        h += '<div class="kc-note"><span class="mr-next"><span class="kc-next-base">下一任务：' + esc(ws.next.name) + ' · 计划完成 ' + fmt(ws.next.end || ws.next.start) + '</span>' + nextChangeHtml + '</span></div>';
       }
       h += '</div>';
       h += '<div class="kc-right">';
@@ -5843,15 +5845,19 @@ function poolAddRowHtml() {
     if (!w) return '';
     var s = wbsStats(w);
     var dm = delayedTaskMap(w.name);
+    var meta = wbsProjectMeta(w.name);
     var visiblePhases = sortedPhases(w).filter(function (ph) { return !phaseAllNotDo(ph); });
     if (!visiblePhases.length) return '';
     var h = '<div class="drawer-section"><div class="ds-title">WBS 进度</div>';
     h += '<div class="progress-line"><div class="bar"><i class="' + (s.late ? 'delay' : '') + '" style="width:' + s.pct + '%"></i></div><b>' + s.pct + '%</b><span class="faint" style="font-size:10.5px">' + s.done + '/' + s.total + ' 任务 · 延期 ' + s.late + '</span></div>';
     h += '<div class="timeline" style="margin-top:14px">';
     visiblePhases.forEach(function (ph) {
-      var tt = ph.tasks.map(taskEff);
+      var tt = ph.tasks.map(function (raw) {
+        var t = taskEff(raw);
+        return enrichTaskStatus(t, dm[t.taskKey] || [], meta);
+      });
       var dd = tt.filter(function (t) { return t.done === '已完成'; }).length;
-      var lateN = tt.some(function (t) { return t.late; });
+      var lateN = tt.some(taskLate);
       var risky = tt.some(taskRisk);
       var ends = tt.map(function (t) { return t.end; }).filter(Boolean).sort();
       var planEnd = ends.length ? ends[ends.length - 1] : null;
@@ -5861,8 +5867,12 @@ function poolAddRowHtml() {
           if (!dEnds[v.seq] || String(v.end) > String(dEnds[v.seq].end)) dEnds[v.seq] = { end: v.end, type: v.type || '延期' };
         });
       });
+      var prevEnd = planEnd;
       var delayTxt = Object.keys(dEnds).sort(function (a, b) { return (+a || 0) - (+b || 0); }).map(function (seq) {
-        return '<span class="delay-inline">第' + esc(seq) + '次变更-' + esc(dEnds[seq].type) + '-' + fmt(dEnds[seq].end) + '</span>';
+        var d = dEnds[seq];
+        var line = '<span class="delay-inline">第' + esc(seq) + '次变更-' + esc(d.type) + '-' + fmt(prevEnd) + '➡' + fmt(d.end) + '</span>';
+        prevEnd = d.end;
+        return line;
       }).join('');
       h += '<div class="tl-item ' + (dd === tt.length ? 'done' : lateN ? 'delay' : risky ? 'risk' : '') + '">';
       h += '<span class="tl-dot"></span><div class="tl-main"><b>' + esc(ph.name) + '</b><span>' + dd + ' / ' + tt.length + ' 完成 · ' + pct(dd, tt.length) + '%' + (planEnd ? ' · 计划完成 ' + fmt(planEnd) : '') + delayTxt + '</span></div></div>';

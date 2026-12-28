@@ -746,6 +746,11 @@ tr.overdue td{background:var(--danger-soft)}tr.overdue .t-name{color:var(--dange
 .kc-name .delay-plan-line{font-size:9px;margin-top:1px}
 
 .delay-next{color:var(--danger);font-weight:700;white-space:nowrap}
+.key-card .kc-note{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal;line-height:1.55}
+.key-card .kc-note .mr-next{display:block;white-space:normal;overflow:visible;text-overflow:clip}
+.key-card .kc-note .kc-next-base{display:block}
+.key-card .kc-note .delay-next{display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.45;margin-top:2px}
+.tl-main .delay-inline{white-space:normal;overflow-wrap:anywhere}
 .tl-main .delay-inline{color:var(--danger);font-weight:700}
 .delay-inline{display:inline-block;margin-left:6px;color:var(--danger);font-weight:700;white-space:nowrap}
 .chip.delay-depth{font-weight:700;letter-spacing:.2px}
