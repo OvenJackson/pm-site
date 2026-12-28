@@ -1831,7 +1831,7 @@
     pool: { q: '', type: '', status: '', priority: '', done: '', key: '', sort: 'risk', col: '', dir: 1 },
     key: { q: '', type: '', pri: '', only: '', done: '', month: '', sort: 'risk' },
     out: { q: '', type: '' },
-    color: { q: '', spu: '', status: '', dept: '', quick: '', col: 'due', dir: -1 },
+    color: { q: '', spu: '', status: '', dept: '', month: '', quick: '', col: 'due', dir: -1 },
     wbs: { proj: D.wbs[0] ? D.wbs[0].name : '', mode: 'list', only: 'all', month: '', closed: {} }
   };
 
@@ -3270,7 +3270,7 @@ function renderMonthlyWbsProgressPanel() {
     'pool-type': ['pool', 'type'], 'pool-status': ['pool', 'status'], 'pool-done': ['pool', 'done'], 'pool-pri': ['pool', 'priority'], 'pool-key': ['pool', 'key'],
     'key-type': ['key', 'type'], 'key-status': ['key', 'only'], 'key-pri': ['key', 'pri'], 'key-done': ['key', 'done'], 'key-month': ['key', 'month'],
     'out-type': ['out', 'type'],
-    'color-spu': ['color', 'spu'], 'color-status': ['color', 'status'], 'color-dept': ['color', 'dept'],
+    'color-spu': ['color', 'spu'], 'color-status': ['color', 'status'], 'color-dept': ['color', 'dept'], 'color-month': ['color', 'month'],
     'ov-cycle-type': ['overview', 'cycleTypes']
   };
 
@@ -3694,11 +3694,17 @@ function outOrderedBalls(arr, prog) {
     var curKey = currentMonthKey();
     var spus = uniq(D.colors.map(function (c) { return c.spu; }));
     var depts = uniq(D.colors.map(function (c) { return c.dept; }));
+    var dueMonths = uniq(D.colors.map(function (c) { return c.due ? String(c.due).slice(0, 7) : ''; }).filter(Boolean)).sort();
+    var monthSel = msList(st.month);
     var list = D.colors.filter(function (c) {
       var cs = colorStatus(c);
       if (!msHas(c.spu, st.spu)) return false;
       if (!msHas(cs, st.status)) return false;
       if (!msHas(c.dept, st.dept)) return false;
+      if (monthSel.length) {
+        var cm = c.due ? String(c.due).slice(0, 7) : '';
+        if (monthSel.indexOf(cm) < 0) return false;
+      }
       if (st.quick === 'done' && !isColorDone(c)) return false;
       if (st.quick === 'doing' && !isColorDoing(c)) return false;
       if (st.quick === 'open' && !isColorOpen(c)) return false;
@@ -3760,6 +3766,7 @@ function outOrderedBalls(arr, prog) {
     h += multiField('color-spu', '全部 SPU', spus.map(function (s) { return [s, s]; }), st.spu);
     h += multiField('color-status', '全部状态', COLOR_STATUSES.map(function (s) { return [s, s]; }), st.status);
     h += multiField('color-dept', '全部需求部门', depts.map(function (s) { return [s, s]; }), st.dept);
+    h += multiField('color-month', '全部月份', dueMonths.map(function (m) { return [m, m.replace('-', '.')]; }), st.month);
     h += resetBtn('color');
     h += '<button class="btn primary" data-act="color-add">＋ 新增项目</button>';
     h += '<button class="btn" data-act="open-recycle">回收站' + (APP.recycle.length ? ' (' + APP.recycle.length + ')' : '') + '</button>';
@@ -7057,7 +7064,7 @@ function poolAddRowHtml() {
           else if (sc === 'key') state.key = { q: '', type: '', pri: '', only: '', done: '', month: '', sort: 'risk' };
           else if (sc === 'map') state.map = { type: '', q: '', status: '', pri: '', done: '', month: '' };
           else if (sc === 'pool') state.pool = { q: '', type: '', status: '', priority: '', done: '', key: '', sort: 'risk', col: '', dir: 1 };
-          else if (sc === 'color') state.color = { q: '', spu: '', status: '', dept: '', quick: '', col: 'due', dir: -1 };
+          else if (sc === 'color') state.color = { q: '', spu: '', status: '', dept: '', month: '', quick: '', col: 'due', dir: -1 };
           render();
         }
         else if (act === 'goto-key') {
