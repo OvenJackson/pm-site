@@ -3652,10 +3652,24 @@ function outOrderedBalls(arr, prog) {
 
   var COLOR_STATUSES = ['延期', '延期风险', '正常', '取消', '未开展'];
   function colorStatus(c) {
-    if (COLOR_STATUSES.indexOf(c.status) >= 0) return c.status;
+    if (!c) return '正常';
+    if (c.done === '已完成') {
+      if (c.finish && c.due && String(c.finish) > String(c.due)) return '延期';
+      if (COLOR_STATUSES.indexOf(c.status) >= 0) return c.status;
+      if (c.status === '未启动' || c.status === '暂停') return '未开展';
+      return '正常';
+    }
+    if (c.status === '取消') return '取消';
+    if (c.due) {
+      var d = diffDays(TODAY, c.due);
+      if (d != null) {
+        if (d < 0) return '延期';
+        if (d <= 7) return '延期风险';
+      }
+    }
     if (c.status === '未启动' || c.status === '暂停') return '未开展';
-    var s = poolState({ status: c.status, done: c.done, plan: c.due });
-    return s === 'delay' ? '延期' : s === 'risk' ? '延期风险' : s === 'cancel' ? '取消' : (s === 'planned' || s === 'paused') ? '未开展' : '正常';
+    if (COLOR_STATUSES.indexOf(c.status) >= 0) return c.status;
+    return '正常';
   }
   function colorStatusChip(status) {
     var cls = status === '延期' ? 'delay' : status === '延期风险' ? 'risk' : status === '取消' ? 'cancel' : status === '未开展' ? 'planned' : 'done';
