@@ -6126,9 +6126,25 @@ function poolAddRowHtml() {
     var mk = plan ? String(plan).slice(0, 7) : '';
     return !!mk && mk >= '2026-12';
   }
+  function secondPhaseLastActual(p) {
+    if (!p) return null;
+    var w = wbsFor(p.name);
+    if (!w) return null;
+    var phases = sortedPhases(w);
+    var ph2 = phases.filter(function (ph) {
+      return phaseNumFromName(ph.name) === 2 || String(ph.name || '').indexOf('产品计划阶段') >= 0;
+    })[0] || null;
+    if (!ph2 || ph2.notDo || phaseAllNotDo(ph2)) return null;
+    var tasks = (ph2.tasks || []).map(taskEff).filter(function (t) { return t && !t.notDo; });
+    if (!tasks.length) return null;
+    var last = tasks[tasks.length - 1];
+    return last && last.actual ? last.actual : null;
+  }
   function smallCycleStartDate(p) {
     if (!p) return null;
     if (smallCycleUsesPhase(p)) {
+      var prevActual = secondPhaseLastActual(p);
+      if (prevActual) return startAfterCdcp(prevActual);
       var info = projectWbsInfo(p.name);
       if (info.smallStart) return info.smallStart;
     }
