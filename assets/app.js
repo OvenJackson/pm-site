@@ -6006,9 +6006,10 @@ function poolAddRowHtml() {
     });
     return changed;
   }
-  function productCycleTable(items) {
+  function productCycleTable(items, cycleLabel) {
+    var lastLabel = cycleLabel || '产品开发周期';
     var h = '<div class="table-scroll"><table class="tbl pool-cycle-tbl"><thead><tr>';
-    h += '<th>产品 / 项目</th><th>类型</th><th>负责人</th><th>优先级</th><th>计划完成</th><th>项目启动</th><th>立项时间</th><th>小试完成时间</th><th>中试评审时间</th><th>实际完成时间</th><th>剩余 / 周期</th><th>小试周期</th><th>中试周期</th><th>产品开发周期</th><th>状态</th><th>完成情况</th><th>备注</th>';
+    h += '<th>产品 / 项目</th><th>类型</th><th>负责人</th><th>优先级</th><th>计划完成</th><th>项目启动</th><th>立项时间</th><th>小试完成时间</th><th>中试评审时间</th><th>实际完成时间</th><th>剩余 / 周期</th><th>小试周期</th><th>中试周期</th><th>' + esc(lastLabel) + '</th><th>状态</th><th>完成情况</th><th>备注</th>';
     h += '</tr></thead><tbody>';
     if (!items.length) h += '<tr><td colspan="17"><div class="empty">暂无产品开发周期数据</div></td></tr>';
     items.forEach(function (x) {
@@ -6042,7 +6043,7 @@ function poolAddRowHtml() {
   function cycleDimensionDef(dim) {
     if (dim === 'small') return { name: '小试周期', desc: '2026年12月前计划完成：项目启动至小试完成；2026年12月及之后：产品开发小试阶段周期', val: projectSmallCycle, start: smallCycleStartDate, end: projectSmallDate };
     if (dim === 'pilot') return { name: '中试周期', desc: '小试完成至中试技术评审', val: projectPilotCycle, start: projectSmallDate, end: projectPilotDate };
-    return { name: '平均周期', desc: '产品开发周期（项目启动至中试技术评审）', val: productDevCycle, start: projectStartDate, end: projectPilotDate };
+    return { name: '产品开发周期', desc: '产品开发周期（项目启动至中试技术评审）', val: productDevCycle, start: projectStartDate, end: projectPilotDate };
   }
 
   function openCycleDimensionModal(dim) {
@@ -6050,36 +6051,23 @@ function poolAddRowHtml() {
     var selected = state.overview.cycleTypes || [];
     var items = allCycleProjects().filter(function (p) { return msHas(p.type || '未分类', selected); }).map(function (p) {
       var days = def.val(p);
-      return days == null ? null : { p: p, days: days, start: def.start(p), end: def.end(p) };
-    }).filter(Boolean).sort(function (a, b) {
-      return b.days - a.days || String(a.p.name).localeCompare(String(b.p.name), 'zh');
-    });
+      return days == null || isAccessoryProject(p) ? null : { p: p, days: days, start: def.start(p), end: def.end(p) };
+    }).filter(Boolean);
     if (!items.length) {
-      openModal(def.name + ' · 最长 / 最短项目', '<div class="empty"><b>暂无' + esc(def.name) + '数据</b><br>' + esc(def.desc) + '日期填写完整后会显示</div>');
+      openModal(def.name + ' TOP5', '<div class="empty"><b>暂无' + esc(def.name) + '数据</b><br>' + esc(def.desc) + '日期填写完整后会显示</div>');
       return;
     }
-    var longest = items[0], shortest = items[items.length - 1];
-    var rows = [{ label: '最长周期', item: longest }];
-    if (shortest.p.name !== longest.p.name) rows.push({ label: '最短周期', item: shortest });
-    else rows[0].label = '最长 / 最短';
+    var longest = items.slice().sort(function (a, b) {
+      return b.days - a.days || String(a.p.name).localeCompare(String(b.p.name), 'zh');
+    }).slice(0, 5);
+    var shortest = items.slice().sort(function (a, b) {
+      return a.days - b.days || String(a.p.name).localeCompare(String(b.p.name), 'zh');
+    }).slice(0, 5);
     var scope = selected.length ? '筛选类型：' + esc(selected.join('、')) + '；' : '';
     var h = '<div class="drawer-edit-hint">' + scope + '统计口径：' + esc(def.desc) + '；共 ' + items.length + ' 个有效项目。</div>';
-    h += '<div class="table-scroll"><table class="tbl cycle-dim-tbl"><thead><tr><th style="width:86px">对比</th><th>项目</th><th>类型</th><th>负责人</th><th>周期起点</th><th>周期终点</th><th>周期</th><th>状态</th></tr></thead><tbody>';
-    rows.forEach(function (row) {
-      var p = row.item.p;
-      h += '<tr>';
-      h += '<td class="nowrap"><span class="chip ' + (row.label.indexOf('最短') >= 0 ? 'done' : 'rust') + '">' + row.label + '</span></td>';
-      h += '<td class="name">' + delayName(p.name, p) + '</td>';
-      h += '<td class="nowrap">' + typeTag(p.type) + '</td>';
-      h += '<td class="nowrap">' + personTag(p.owner) + '</td>';
-      h += '<td class="num">' + fmt(row.item.start) + '</td>';
-      h += '<td class="num">' + fmt(row.item.end) + '</td>';
-      h += '<td class="num"><b>' + row.item.days + ' 天</b></td>';
-      h += '<td>' + displayStatusChip(p) + '</td>';
-      h += '</tr>';
-    });
-    h += '</tbody></table></div>';
-    openModal(def.name + ' · 最长 / 最短项目', h);
+    h += '<div class="ds-title">' + esc(def.name) + '最长 TOP5</div>' + productCycleTable(longest, def.name);
+    h += '<div class="ds-title" style="margin-top:18px">' + esc(def.name) + '最短 TOP5</div>' + productCycleTable(shortest, def.name);
+    openModal(def.name + ' TOP5', h);
     var modal = document.querySelector('.modal');
     if (modal) modal.classList.add('wide');
   }
