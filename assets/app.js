@@ -706,6 +706,7 @@
     (APP.wbsDeleted || []).forEach(function (name) {
       D.wbs = D.wbs.filter(function (w) { return w.name !== name; });
     });
+    migrateAllWbsLayouts();
     D.wbs.forEach(function (w) { syncWbsProjectCompletion(w.name, false); });
   }
 
@@ -778,14 +779,14 @@
   var WBS_TPL = {
     4: { budgets: [1, 1, 1, 1, 1], stages: [
       { name: '一、产品规划设计阶段', tasks: [['1.1','需求评估','产品部',15,'',false,'《产品需求调研分析报告》'],['1.2','TR1 需求评审','产品部',1,'1.1',true,'《产品机会卡》'],['1.3','产品规划设计方案','产品部',5,'1.2',false,'《产品概念建议书》'],['1.4','CDCP 产品概念决策评审','产品部',1,'1.3',true,'']] },
-      { name: '二、产品计划阶段', tasks: [['2.1','原料路线与技术方案设计（预研）','3D产品开发部',13,'1.4',false,'-'],['2.2','TR2 设计方案评审','3D产品开发部',1,'2.1',true,'-'],['2.3','产品立项评估','产品部',5,'2.2',false,'《产品立项建议书》'],['2.4','PDCP 产品立项决策评审','产品部',1,'2.3',true,'《产品立项决议书》'],['2.5','制定项目计划','产品部',1,'2.4',false,'《项目开发计划书》'],['2.6','项目立项','3D产品开发部',1,'2.5',true,'']] },
+      { name: '二、产品计划阶段', tasks: [['2.1','原料路线与技术方案设计（预研）','3D产品开发部',13,'1.4',false,'-'],['2.2','TR2 设计方案评审','3D产品开发部',1,'2.1',true,'-'],['2.3','产品立项评估','产品部',5,'2.2',false,'《产品立项建议书》'],['2.4','制定项目计划','产品部',1,'2.3',false,'《项目开发计划书》'],['2.5','PDCP 产品立项决策评审','产品部',1,'2.4',true,'《产品立项决议书》'],['2.6','项目立项','3D产品开发部',1,'2.5',true,'']] },
       { name: '三、产品开发小试阶段', tasks: [['3.1','小试制样及内部分析检测','3D产品开发部',21,'2.6',false,'线条/样条测试报告'],['3.2','TR3 小试技术评审','发展部/3D产品开发部',1,'3.1',true,'《小试样品验收评审报告》']] },
       { name: '四、产品开发中试阶段', tasks: [['4.1','中试制样及内部分析检测','工艺部/3D产品开发部',21,'3.2',false,'-'],['4.2','TR4 中试技术评审','3D产品开发部',1,'4.1',true,'《产品中试报告》']] },
       { name: '五、产品开发试产阶段', tasks: [['5.1','首批量产生产及内部分析检测','工艺部/生产部/3D产品开发部',15,'4.2',false,'《小批量试产报告》'],['5.2','TR5 量产技术评审','3D产品开发部',1,'5.1',true,''],['5.3','产品验收/结题','3D产品开发部',5,'5.2',false,'《产品验收报告》'],['5.4','ADCP 产品中试转产评审','3D产品开发部',1,'5.3',true,'']] }
     ] },
     6: { budgets: [1, 1, 2, 2, 1], stages: [
       { name: '一、产品规划设计阶段', tasks: [['1.1','需求评估','产品部',15,'',false,'《产品需求调研分析报告》'],['1.2','TR1 需求评审','产品部',1,'1.1',true,'《产品机会卡》'],['1.3','产品规划设计方案','产品部',5,'1.2',false,'《产品概念建议书》'],['1.4','CDCP 产品概念决策评审','产品部',1,'1.3',true,'']] },
-      { name: '二、产品计划阶段', tasks: [['2.1','原料路线与技术方案设计（预研）','3D产品开发部',13,'1.4',false,'-'],['2.2','TR2 设计方案评审','3D产品开发部',1,'2.1',true,'-'],['2.3','产品立项评估','产品部',5,'2.2',false,'《产品立项建议书》'],['2.4','PDCP 产品立项决策评审','产品部',1,'2.3',true,'《产品立项决议书》'],['2.5','制定项目计划','产品部',1,'2.4',false,'《项目开发计划书》'],['2.6','项目立项','3D产品开发部',1,'2.5',true,'']] },
+      { name: '二、产品计划阶段', tasks: [['2.1','原料路线与技术方案设计（预研）','3D产品开发部',13,'1.4',false,'-'],['2.2','TR2 设计方案评审','3D产品开发部',1,'2.1',true,'-'],['2.3','产品立项评估','产品部',5,'2.2',false,'《产品立项建议书》'],['2.4','制定项目计划','产品部',1,'2.3',false,'《项目开发计划书》'],['2.5','PDCP 产品立项决策评审','产品部',1,'2.4',true,'《产品立项决议书》'],['2.6','项目立项','3D产品开发部',1,'2.5',true,'']] },
       { name: '三、产品开发小试阶段', tasks: [['3.1','小试制样及内部分析检测','3D产品开发部',30,'2.6',false,'线条/样条测试报告'],['3.2','外发小试','产品部',13,'3.1',false,'小试外发测试报告'],['3.3','TR3 小试技术评审','发展部/3D产品开发部',1,'3.2',true,'《小试样品验收评审报告》']] },
       { name: '四、产品开发中试阶段', tasks: [['4.1','中试制样及内部分析检测','工艺部/3D产品开发部',43,'3.3',false,'-'],['4.2','TR4 中试技术评审','3D产品开发部',1,'4.1',true,'《产品中试报告》']] },
       { name: '五、产品开发试产阶段', tasks: [['5.1','首批量产生产及内部分析检测','工艺部/生产部/3D产品开发部',15,'4.2',false,'《小批量试产报告》'],['5.2','TR5 量产技术评审','3D产品开发部',1,'5.1',true,''],['5.3','产品验收/结题','3D产品开发部',5,'5.2',false,'《产品验收报告》'],['5.4','ADCP 产品中试转产评审','3D产品开发部',1,'5.3',true,'']] }
@@ -923,6 +924,8 @@
   function restoreWbs(name) {
     var phases = APP.wbsHidden[name];
     if (!phases) return false;
+    phases = cloneObj(phases);
+    migrateWbsPhases(phases, name);
     if (!findWbs(name)) D.wbs.push({ name: name, priority: '', phases: cloneObj(phases) });
     APP.wbsOverride[name] = cloneObj(phases);
     WBS_BY_NORM[normalize(name)] = findWbs(name);
@@ -1473,6 +1476,194 @@
   function phaseRank(name) {
     var m = String(name || '').match(/^\s*([一二三四五六七八九十]+)\s*[、.．]/);
     return m ? cnNum(m[1]) : 999;
+  }
+  function isSixthPhaseName(name) {
+    var n = String(name || '');
+    return /^\s*六\s*[、.．]/.test(n) || n.indexOf('产品开发结题阶段') >= 0 || n.indexOf('产品开发/结题阶段') >= 0;
+  }
+  function phaseNumFromName(name) {
+    var m = String(name || '').match(/^\s*([一二三四五六七八九十]+)\s*[、.．]/);
+    if (!m) return null;
+    var map = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 };
+    var t = m[1];
+    if (t === '十') return 10;
+    if (t.length === 1) return map[t] || null;
+    if (t.length === 2 && t.charAt(0) === '十') { var d = map[t.charAt(1)]; return d ? 10 + d : null; }
+    if (t.length === 2 && t.charAt(1) === '十') { var a = map[t.charAt(0)]; return a ? a * 10 : null; }
+    return null;
+  }
+  function migrateWbsPhases(phases, wbsName) {
+    var info = { seqMap: {}, keyMap: {}, changed: false };
+    if (!phases || !phases.length) return info;
+    var before = JSON.stringify(phases);
+    var planPh = phases.filter(function (ph) {
+      var n = String(ph.name || '');
+      return /^\s*二\s*[、.．]/.test(n) || n.indexOf('产品计划阶段') >= 0;
+    })[0];
+    if (planPh && planPh.tasks && planPh.tasks.length) {
+      var tasks = planPh.tasks;
+      var tMake = tasks.filter(function (t) { return t && String(t.name || '').indexOf('制定项目计划') >= 0; })[0] || null;
+      var tEval = tasks.filter(function (t) { return t && String(t.name || '').indexOf('产品立项评估') >= 0; })[0] || null;
+      var tPdcp = tasks.filter(function (t) { return t && String(t.name || '').indexOf('PDCP') >= 0; })[0] || null;
+      if (tMake && tEval) {
+        [tMake, tPdcp].forEach(function (t) {
+          if (!t) return;
+          var idx = tasks.indexOf(t);
+          if (idx >= 0) tasks.splice(idx, 1);
+        });
+        var idxEval = tasks.indexOf(tEval);
+        var insertAt = idxEval >= 0 ? idxEval + 1 : tasks.length;
+        tasks.splice.apply(tasks, [insertAt, 0].concat(tPdcp ? [tMake, tPdcp] : [tMake]));
+        tMake.prev = String(tEval.seq);
+        if (tPdcp) tPdcp.prev = String(tMake.seq);
+        var tProject = tasks.filter(function (t) {
+          return t && /项目立项/.test(String(t.name || '')) && String(t.name || '').indexOf('评估') < 0 && t !== tMake && t !== tPdcp;
+        })[0] || null;
+        if (tProject && tPdcp && tasks.indexOf(tProject) > tasks.indexOf(tPdcp)) tProject.prev = String(tPdcp.seq);
+      }
+    }
+    var ph5 = phases.filter(function (ph) {
+      var n = String(ph.name || '');
+      return /^\s*五\s*[、.．]/.test(n) || n.indexOf('产品开发试产阶段') >= 0;
+    })[0];
+    var ph6 = phases.filter(function (ph) { return isSixthPhaseName(ph.name); })[0];
+    if (ph6) {
+      var movedTasks = (ph6.tasks || []).slice();
+      if (movedTasks.length) {
+        if (!ph5) {
+          ph5 = { name: '五、产品开发试产阶段', tasks: [] };
+          phases.push(ph5);
+        }
+        if (!ph5.tasks) ph5.tasks = [];
+        var existingNames = {};
+        ph5.tasks.forEach(function (t) { existingNames[String(t && t.seq) + '|' + String(t && t.name)] = true; });
+        movedTasks.forEach(function (t) {
+          if (!t) return;
+          var k = String(t.seq) + '|' + String(t.name);
+          if (!existingNames[k]) { ph5.tasks.push(t); existingNames[k] = true; }
+        });
+        var moved = ph5.tasks.filter(function (t) { return movedTasks.indexOf(t) >= 0; });
+        moved.sort(function (a, b) { return String(a.seq).localeCompare(String(b.seq), undefined, { numeric: true }); });
+        var baseTasks = ph5.tasks.filter(function (t) { return moved.indexOf(t) < 0; });
+        var t52 = baseTasks.length ? baseTasks[baseTasks.length - 1] : null;
+        moved.forEach(function (t, i) {
+          if (i === 0 && t52) t.prev = String(t52.seq);
+          else if (i > 0) t.prev = String(moved[i - 1].seq);
+        });
+      }
+      var i6 = phases.indexOf(ph6);
+      if (i6 >= 0) phases.splice(i6, 1);
+    }
+    var records = [];
+    phases.forEach(function (ph) {
+      var rank = phaseNumFromName(ph.name);
+      if (!rank || !ph.tasks) return;
+      ph.tasks.forEach(function (t, i) {
+        if (!t) return;
+        var oldSeq = String(t.seq == null ? '' : t.seq);
+        var newSeq = rank + '.' + (i + 1);
+        var oldKey = t.taskKey != null ? String(t.taskKey) : '';
+        var base = wbsName || (oldKey.indexOf('|') >= 0 ? oldKey.slice(0, oldKey.indexOf('|')) : '');
+        var newKey = base ? base + '|' + newSeq : newSeq;
+        records.push({ t: t, oldSeq: oldSeq, newSeq: newSeq, oldKey: oldKey, newKey: newKey });
+      });
+    });
+    records.forEach(function (r) {
+      if (r.oldSeq && !Object.prototype.hasOwnProperty.call(info.seqMap, r.oldSeq)) info.seqMap[r.oldSeq] = r.newSeq;
+      if (r.oldKey && !Object.prototype.hasOwnProperty.call(info.keyMap, r.oldKey)) info.keyMap[r.oldKey] = r.newKey;
+    });
+    phases.forEach(function (ph) {
+      (ph.tasks || []).forEach(function (t) {
+        if (!t || t.prev == null || t.prev === '') return;
+        var pv = String(t.prev);
+        if (Object.prototype.hasOwnProperty.call(info.seqMap, pv)) t.prev = info.seqMap[pv];
+      });
+    });
+    records.forEach(function (r) {
+      r.t.seq = r.newSeq;
+      r.t.taskKey = r.newKey;
+    });
+    info.changed = before !== JSON.stringify(phases);
+    return info;
+  }
+  function migrateAllWbsLayouts() {
+    var maps = {};
+    var changedApp = false, changedOv = false;
+    function mergeInfo(name, info) {
+      if (!name || !info) return;
+      var m = maps[name] || (maps[name] = { seqMap: {}, keyMap: {} });
+      Object.keys(info.seqMap).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(m.seqMap, k)) m.seqMap[k] = info.seqMap[k]; });
+      Object.keys(info.keyMap).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(m.keyMap, k)) m.keyMap[k] = info.keyMap[k]; });
+    }
+    D.wbs.forEach(function (w) {
+      var before = JSON.stringify(w.phases);
+      var info = migrateWbsPhases(w.phases, w.name);
+      mergeInfo(w.name, info);
+      if (before !== JSON.stringify(w.phases)) {
+        APP.wbsOverride = APP.wbsOverride || {};
+        APP.wbsOverride[w.name] = cloneObj(w.phases);
+        changedApp = true;
+      }
+    });
+    Object.keys(APP.wbsOverride || {}).forEach(function (name) {
+      if (D.wbs.some(function (w) { return w.name === name; })) return;
+      var phases = APP.wbsOverride[name];
+      if (!phases) return;
+      var info = migrateWbsPhases(phases, name);
+      mergeInfo(name, info);
+      if (info.changed) changedApp = true;
+    });
+    Object.keys(APP.wbsHidden || {}).forEach(function (name) {
+      var phases = APP.wbsHidden[name];
+      if (!phases) return;
+      var info = migrateWbsPhases(phases, name);
+      mergeInfo(name, info);
+      if (info.changed) changedApp = true;
+    });
+    var allKeyMap = {};
+    Object.keys(maps).forEach(function (name) {
+      Object.keys(maps[name].keyMap).forEach(function (k) { allKeyMap[k] = maps[name].keyMap[k]; });
+    });
+    if (OV && OV.wbs) {
+      var nextOv = {}, ovChanged = false;
+      Object.keys(OV.wbs).forEach(function (k) {
+        var nk = Object.prototype.hasOwnProperty.call(allKeyMap, k) ? allKeyMap[k] : k;
+        if (nk !== k) ovChanged = true;
+        nextOv[nk] = OV.wbs[k];
+      });
+      if (ovChanged) { OV.wbs = nextOv; changedOv = true; }
+    }
+    if (APP.wbsNotDo) {
+      var nextNotDo = {}, ndChanged = false;
+      Object.keys(APP.wbsNotDo).forEach(function (k) {
+        var nk = Object.prototype.hasOwnProperty.call(allKeyMap, k) ? allKeyMap[k] : k;
+        if (nk !== k) ndChanged = true;
+        nextNotDo[nk] = APP.wbsNotDo[k];
+      });
+      if (ndChanged) { APP.wbsNotDo = nextNotDo; changedApp = true; }
+    }
+    Object.keys(maps).forEach(function (name) {
+      var sm = maps[name].seqMap;
+      function fixList(recs) {
+        var ch = false;
+        (recs || []).forEach(function (r) {
+          if (!r || r.node == null) return;
+          var old = String(r.node);
+          if (Object.prototype.hasOwnProperty.call(sm, old) && sm[old] !== old) { r.node = sm[old]; ch = true; }
+        });
+        return ch;
+      }
+      if (APP.delayRecords && APP.delayRecords[name] && fixList(APP.delayRecords[name])) changedApp = true;
+      D.pool.concat(D.keyProjects).forEach(function (p) { if (p && p.name === name && p.delayRecords) fixList(p.delayRecords); });
+    });
+    if (changedApp || changedOv) {
+      try {
+        localStorage.setItem(APP_KEY, JSON.stringify(APP));
+        localStorage.setItem(OV_KEY, JSON.stringify(OV));
+        lastSaveTs = Math.max(lastSaveTs, Date.now());
+        localStorage.setItem(TS_KEY, String(lastSaveTs));
+      } catch (e) {}
+    }
   }
   function sortedPhases(proj) {
     return proj.phases.slice().sort(function (a, b) { return phaseRank(a.name) - phaseRank(b.name); });
