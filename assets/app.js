@@ -5908,6 +5908,16 @@ function poolAddRowHtml() {
     if (!d) return null;
     return iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + delta));
   }
+  function workdayOnOrAfter(dateStr) {
+    var d = parse(dateStr);
+    if (!d) return null;
+    if (!isWorkdayDate(d)) d = nextWd(d);
+    return iso(d);
+  }
+  function startAfterCdcp(actual) {
+    var d = shiftIsoDay(actual, 1);
+    return d ? workdayOnOrAfter(d) : null;
+  }
   function wbsCdcpTask(w) {
     if (!w) return null;
     var tasks = flattenWbs(w).map(taskEff);
@@ -5930,7 +5940,7 @@ function poolAddRowHtml() {
     if (!p) return { date: null, source: 'none', w: null, cdcp: null, fallback: false };
     var w = wbsFor(p.name);
     if (!w) {
-      var d0 = p.started || null;
+      var d0 = p.started ? workdayOnOrAfter(p.started) : null;
       return { date: d0, source: d0 ? 'manual' : 'none', w: null, cdcp: null, fallback: false };
     }
     var phases = sortedPhases(w);
@@ -5940,13 +5950,13 @@ function poolAddRowHtml() {
     var cdcp = wbsCdcpTask(w);
     var notCarried = p.status === '未开展' || !ph1 || !!ph1.notDo || phaseAllNotDo(ph1) || !cdcp || !!cdcp.notDo;
     if (!notCarried && cdcp && cdcp.actual) {
-      return { date: shiftIsoDay(cdcp.actual, 1), source: 'cdcp', w: w, cdcp: cdcp, fallback: false };
+      return { date: startAfterCdcp(cdcp.actual), source: 'cdcp', w: w, cdcp: cdcp, fallback: false };
     }
     if (notCarried) {
       var ov = APP.startOverrides && APP.startOverrides[p.name];
-      if (ov) return { date: ov, source: 'manual', w: w, cdcp: cdcp, fallback: true };
+      if (ov) return { date: workdayOnOrAfter(ov), source: 'manual', w: w, cdcp: cdcp, fallback: true };
       var first = firstCarriedWbsTask(w);
-      return { date: first ? first.start : null, source: first ? 'firstTask' : 'none', w: w, cdcp: cdcp, fallback: true, firstTask: first };
+      return { date: first && first.start ? workdayOnOrAfter(first.start) : null, source: first ? 'firstTask' : 'none', w: w, cdcp: cdcp, fallback: true, firstTask: first };
     }
     return { date: null, source: 'cdcpPending', w: w, cdcp: cdcp, fallback: false };
   }
@@ -5954,7 +5964,8 @@ function poolAddRowHtml() {
     return projectStartInfo(p).date || null;
   }
   function setProjectStartValue(p, k, val) {
-    var v = val || null;
+    var raw = val || null;
+    var v = raw ? workdayOnOrAfter(raw) : null;
     var name = (p && p.name) || (k && k.name);
     if (!name) return;
     var w = wbsFor(name);
@@ -5965,7 +5976,7 @@ function poolAddRowHtml() {
         if (v) APP.startOverrides[name] = v;
         else delete APP.startOverrides[name];
       } else if (info.cdcp) {
-        var actual = v ? shiftIsoDay(v, -1) : null;
+        var actual = v ? iso(prevWd(parse(v))) : null;
         setOV('wbs', info.cdcp.taskKey, { actual: actual });
         if (v) setOV('wbs', info.cdcp.taskKey, { done: '已完成' });
       }
@@ -5983,7 +5994,7 @@ function poolAddRowHtml() {
       });
     });
     if (!hit) return false;
-    var start = actual ? shiftIsoDay(actual, 1) : null;
+    var start = actual ? startAfterCdcp(actual) : null;
     var changed = false;
     D.pool.forEach(function (p) {
       if (p && p.name === hit.w.name) { p.started = start; APP.poolPatches[p.id] = cloneObj(p); changed = true; }
