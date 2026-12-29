@@ -5881,6 +5881,7 @@ function poolAddRowHtml() {
     var first = tasks.filter(function (t) { return t.start; }).sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); })[0];
     var kick = tasks.filter(function (t) { return t.name.indexOf('项目立项') >= 0 || t.seq === '2.6'; })[0];
     var smallTasks = tasks.filter(function (t) { return String(t.phase || '').indexOf('小试') >= 0; });
+    var smallStarts = smallTasks.map(function (t) { return t.start; }).filter(Boolean).sort();
     var pilotTasks = tasks.filter(function (t) { return String(t.phase || '').indexOf('中试') >= 0; });
     var small = tasks.filter(function (t) { return t.name.indexOf('小试技术评审') >= 0 || t.name.indexOf('TR3') >= 0; })[0] || (smallTasks.length ? smallTasks[smallTasks.length - 1] : null);
     var pilot = tasks.filter(function (t) { return t.name.indexOf('中试技术评审') >= 0 || t.name.indexOf('TR4') >= 0 || t.seq === '4.2'; })[0] || (pilotTasks.length ? pilotTasks[pilotTasks.length - 1] : null);
@@ -5894,6 +5895,7 @@ function poolAddRowHtml() {
       pilotActual: pilotActual,
       pilotEnd: pilot ? pilot.end : null,
       smallActual: smallActual,
+      smallStart: smallStarts.length ? smallStarts[0] : null,
       smallCycle: phaseCycle(smallTasks, smallActual),
       pilotCycle: phaseCycle(pilotTasks, pilotActual)
     };
@@ -6038,7 +6040,7 @@ function poolAddRowHtml() {
   }
 
   function cycleDimensionDef(dim) {
-    if (dim === 'small') return { name: '小试周期', desc: '项目启动至小试完成', val: projectSmallCycle, start: projectKickDate, end: projectSmallDate };
+    if (dim === 'small') return { name: '小试周期', desc: '2026年12月前计划完成：项目启动至小试完成；2026年12月及之后：产品开发小试阶段周期', val: projectSmallCycle, start: smallCycleStartDate, end: projectSmallDate };
     if (dim === 'pilot') return { name: '中试周期', desc: '小试完成至中试技术评审', val: projectPilotCycle, start: projectSmallDate, end: projectPilotDate };
     return { name: '平均周期', desc: '产品开发周期（项目启动至中试技术评审）', val: productDevCycle, start: projectStartDate, end: projectPilotDate };
   }
@@ -6119,9 +6121,22 @@ function poolAddRowHtml() {
     return info.smallActual || p.smallReview || null;
   }
 
+  function smallCycleUsesPhase(p) {
+    var plan = p ? (displayPlanOf(p) || p.plan) : null;
+    var mk = plan ? String(plan).slice(0, 7) : '';
+    return !!mk && mk >= '2026-12';
+  }
+  function smallCycleStartDate(p) {
+    if (!p) return null;
+    if (smallCycleUsesPhase(p)) {
+      var info = projectWbsInfo(p.name);
+      if (info.smallStart) return info.smallStart;
+    }
+    return projectStartDate(p);
+  }
   function projectSmallCycle(p) {
     if (!p || isAccessoryProject(p)) return null;
-    var start = projectKickDate(p), end = projectSmallDate(p);
+    var start = smallCycleStartDate(p), end = projectSmallDate(p);
     if (!start || !end) return null;
     var d = diffDays(start, end);
     return d != null && d >= 0 ? d : null;
