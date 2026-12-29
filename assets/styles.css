@@ -1043,6 +1043,10 @@ th.sortable.sorted .sort-ind{opacity:1;color:var(--brand)}
 .pool-cycle-tbl{font-size:10.5px}
 .pool-cycle-tbl th,.pool-cycle-tbl td{padding:7px 9px}
 .pool-cycle-tbl .name{white-space:nowrap}
+.pool-cycle-tbl th.cycle-focus-col{background:linear-gradient(180deg,#FFF8E6,#FFF1CC);border-left:1px solid #E0B54A;border-right:1px solid #E0B54A;box-shadow:inset 0 -2px 0 #E0B54A;color:#6B4A00;font-weight:800}
+.pool-cycle-tbl td.cycle-focus-col{background:#FFFCF2;border-left:1px solid #E8D4A0;border-right:1px solid #E8D4A0;text-align:center;overflow:visible;position:relative;z-index:1}
+.cycle-magnify{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;padding:6px 11px;min-height:34px;border:2px solid var(--brand);border-radius:6px;background:radial-gradient(circle at 30% 25%,#fff,#F4FAFF 55%,#E4F2FF);color:var(--brand-pressed);font-family:var(--num);font-size:16px;font-weight:800;line-height:1;white-space:nowrap;box-shadow:0 2px 8px rgba(0,120,212,.2),inset 0 0 0 3px rgba(0,120,212,.06);position:relative;z-index:3}
+
 
 .nav-filter{padding:0 8px 10px;margin-bottom:8px;border-bottom:1px solid var(--line-2)}
 .nav-filter>label{display:block;font-size:10.5px;color:var(--text-2);font-weight:600;margin-bottom:5px}
