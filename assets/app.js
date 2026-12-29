@@ -6040,7 +6040,7 @@ function poolAddRowHtml() {
   function cycleDimensionDef(dim) {
     if (dim === 'small') return { name: '小试周期', desc: '项目启动至小试完成', val: projectSmallCycle, start: projectKickDate, end: projectSmallDate };
     if (dim === 'pilot') return { name: '中试周期', desc: '小试完成至中试技术评审', val: projectPilotCycle, start: projectSmallDate, end: projectPilotDate };
-    return { name: '平均周期', desc: '产品开发周期（项目启动至中试技术评审）', val: productDevCycle, start: projectKickDate, end: projectPilotDate };
+    return { name: '平均周期', desc: '产品开发周期（项目启动至中试技术评审）', val: productDevCycle, start: projectStartDate, end: projectPilotDate };
   }
 
   function openCycleDimensionModal(dim) {
@@ -6144,7 +6144,7 @@ function poolAddRowHtml() {
 
   function productDevCycle(p) {
     if (!p || isAccessoryProject(p)) return null;
-    var start = projectKickDate(p), end = projectPilotDate(p);
+    var start = projectStartDate(p), end = projectPilotDate(p);
     if (!start || !end) return null;
     var d = diffDays(start, end);
     return d != null && d >= 0 ? d : null;
