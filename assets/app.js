@@ -3323,7 +3323,7 @@ function renderMonthlyWbsProgressPanel() {
         if (key === 'started') return projectStartDate(p) || null;
         if (key === 'plan') return p.plan || null;
         if (isAccessoryProject(p)) {
-          if (key === 'founded' || key === 'small' || key === 'pilot' || key === 'smallcycle' || key === 'pilotcycle') return null;
+          if (key === 'founded' || key === 'small' || key === 'pilot' || key === 'smallcycle' || key === 'smallcycle2' || key === 'pilotcycle') return null;
         }
         if (key === 'founded') return projectKickDate(p);
         if (key === 'small') return projectSmallDate(p);
@@ -3331,6 +3331,7 @@ function renderMonthlyWbsProgressPanel() {
         if (key === 'actual') return p.actual || null;
         if (key === 'left') return leftDays(p);
         if (key === 'smallcycle') return projectSmallCycle(p);
+        if (key === 'smallcycle2') return projectSmallCycle2(p);
         if (key === 'pilotcycle') return projectPilotCycle(p);
         if (key === 'devcycle') return productDevCycle(p);
         if (key === 'status') return displayStatus(p).text;
@@ -3377,7 +3378,7 @@ function renderMonthlyWbsProgressPanel() {
     h += '</div>';
 
     h += '<div class="panel"><div class="panel-body flush"><div class="table-scroll"><table class="tbl"><thead><tr>';
-    h += sortTh('pool', 'name', '产品 / 项目') + sortTh('pool', 'type', '类型') + sortTh('pool', 'owner', '负责人') + sortTh('pool', 'priority', '优先级') + sortTh('pool', 'plan', '计划完成') + sortTh('pool', 'started', '项目启动') + sortTh('pool', 'founded', '立项时间') + sortTh('pool', 'small', '小试完成时间') + sortTh('pool', 'pilot', '中试评审时间') + sortTh('pool', 'actual', '实际完成时间') + sortTh('pool', 'left', '剩余 / 周期') + sortTh('pool', 'smallcycle', '小试周期') + sortTh('pool', 'pilotcycle', '中试周期') + sortTh('pool', 'devcycle', '产品开发周期') + sortTh('pool', 'status', '状态') + sortTh('pool', 'done', '完成情况') + sortTh('pool', 'note', '备注') + '<th>操作</th>';
+    h += sortTh('pool', 'name', '产品 / 项目') + sortTh('pool', 'type', '类型') + sortTh('pool', 'owner', '负责人') + sortTh('pool', 'priority', '优先级') + sortTh('pool', 'plan', '计划完成') + sortTh('pool', 'started', '项目启动') + sortTh('pool', 'founded', '立项时间') + sortTh('pool', 'small', '小试完成时间') + sortTh('pool', 'pilot', '中试评审时间') + sortTh('pool', 'actual', '实际完成时间') + sortTh('pool', 'left', '剩余 / 周期') + sortTh('pool', 'smallcycle', '小试周期') + sortTh('pool', 'smallcycle2', '小试周期2') + sortTh('pool', 'pilotcycle', '中试周期') + sortTh('pool', 'devcycle', '产品开发周期') + sortTh('pool', 'status', '状态') + sortTh('pool', 'done', '完成情况') + sortTh('pool', 'note', '备注') + '<th>操作</th>';
     h += '</tr></thead><tbody>';
     list.forEach(function (x) {
       var p = x.p;
@@ -3394,6 +3395,7 @@ function renderMonthlyWbsProgressPanel() {
       var pSmall = accessory ? null : projectSmallDate(p);
       var pPilot = accessory ? null : projectPilotDate(p);
       var smallCycle = accessory ? null : projectSmallCycle(p);
+      var smallCycle2 = accessory ? null : projectSmallCycle2(p);
       var pilotCycle = accessory ? null : projectPilotCycle(p);
       var devCycle = productDevCycle(p);
       h += '<td class="num plan-cell">' + planRange(p) + '</td>';
@@ -3404,6 +3406,7 @@ function renderMonthlyWbsProgressPanel() {
       h += '<td class="num">' + fmt(p.actual) + '</td>';
       h += '<td>' + leftHTML(p) + '</td>';
       h += '<td class="num">' + (accessory ? '' : (smallCycle != null ? smallCycle + ' 天' : '—')) + '</td>';
+      h += '<td class="num">' + (accessory ? '' : (smallCycle2 != null ? smallCycle2 + ' 天' : '—')) + '</td>';
       h += '<td class="num">' + (accessory ? '' : (pilotCycle != null ? pilotCycle + ' 天' : '—')) + '</td>';
       h += '<td class="num">' + (devCycle != null ? devCycle + ' 天' : '—') + '</td>';
       h += '<td>' + displayStatusChip(p) + '</td>';
@@ -3412,7 +3415,7 @@ function renderMonthlyWbsProgressPanel() {
       h += '<td><div class="row-actions"><button data-act="edit-pool" data-id="' + p.id + '">编辑</button><button data-act="del-pool" data-id="' + p.id + '">删除</button></div></td>';
       h += '</tr>';
     });
-    if (!list.length) h += '<tr><td colspan="18"><div class="empty"><b>没有匹配的项目</b>调整筛选条件试试</div></td></tr>';
+    if (!list.length) h += '<tr><td colspan="19"><div class="empty"><b>没有匹配的项目</b>调整筛选条件试试</div></td></tr>';
     h += '</tbody></table></div></div></div>';
     return h;
   }
@@ -6159,6 +6162,14 @@ function poolAddRowHtml() {
   function projectPilotCycle(p) {
     if (!p || isAccessoryProject(p)) return null;
     var start = projectSmallDate(p), end = projectPilotDate(p);
+    if (!start || !end) return null;
+    var d = diffDays(start, end);
+    return d != null && d >= 0 ? d : null;
+  }
+
+  function projectSmallCycle2(p) {
+    if (!p || isAccessoryProject(p)) return null;
+    var start = projectKickDate(p), end = projectSmallDate(p);
     if (!start || !end) return null;
     var d = diffDays(start, end);
     return d != null && d >= 0 ? d : null;
